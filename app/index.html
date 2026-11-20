@@ -230,6 +230,7 @@ window.addEventListener('resize', resize);
 const ENGINE = {
   t: 0, beatN: 0, env: 0, sinceBeat: 9, beatT: 0.5, spin: 0, camZ: 1,
   heat: 0.04,                                   // sustained beat-rate: cold idle → hot bursts
+  burst: 0, lastBeatT: -9, camKick: 0,           // burst: short-window call density (fast attack/decay)
   bezelRot: 0, bezelVel: 0,                      // instrument bezel: stutter kicks per beat
   chips: [], beams: [], ripples: [], sparks: [], streaks: [], ringPulses: [], comets: [], slotAng: rnd() * TAU,
 
@@ -238,33 +239,41 @@ const ENGINE = {
   beat() {
     this.beatN++; this.sinceBeat = 0;
     this.heat = Math.min(1, this.heat + 0.22);
+    // burst: rapid consecutive calls spike it hard, single spaced calls barely move it
+    const gap = this.t - this.lastBeatT; this.lastBeatT = this.t;
+    if (gap < 0.9) this.burst = Math.min(1.5, this.burst + (gap < 0.35 ? 0.34 : 0.15));
+    if (this.burst > 0.45) this.camKick = Math.min(0.05, this.burst * 0.035);
     const card = HALO.cards.shift();
     if (card) this.spawnChip(card);
-    if (this.beatN % 8 === 0) this.beams.push({ a: rnd() * TAU, born: this.t });
-    // halo rays: lines shooting off the outer ring with fading trails
-    const nStreak = 1 + (this.heat * 4 | 0) + (rnd() < this.heat * 0.5 ? 1 : 0);
+    const B = this.burst;                          // emission density multiplier
+    if (this.beatN % 8 === 0 || B > 0.55) {
+      const nb = 1 + (B > 0.55 ? (B * 2.2 | 0) : 0);
+      for (let i = 0; i < nb; i++) this.beams.push({ a: rnd() * TAU, born: this.t, w: 0.16 * (1 + B * 0.9) });
+    }
+    // halo rays: count & speed scale with heat × burst
+    const nStreak = Math.max(1, Math.round((1 + this.heat * 3) * (1 + B * 2.2)) + (rnd() < this.heat * 0.5 ? 1 : 0));
     for (let i = 0; i < nStreak; i++) {
       this.streaks.push({
-        a: rnd() * TAU, r: R0 * 4.5, w: rr(0.8, 2.2),
-        v: rr(240, 460) * (0.6 + this.heat * 0.8),
+        a: rnd() * TAU, r: R0 * 4.5, w: rr(0.8, 2.2) * (1 + B * 0.5),
+        v: rr(240, 460) * (0.6 + this.heat * 0.8) * (1 + B * 0.5),
         born: this.t, life: rr(0.55, 0.95), drift: rr(-0.25, 0.25)
       });
     }
-    const n = 3 + (rnd() * 5 | 0);
+    const n = Math.round((3 + rnd() * 5) * (1 + this.burst * 2.2));
     for (let i = 0; i < n; i++) {
       const a = rnd() * TAU, v = rr(40, 160);
       this.sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, born: this.t, life: rr(0.4, 1.1) });
     }
     // instrument bezel: uneven stutter kick (halo signature, original impl)
     this.bezelVel += rr(0.4, 1.6) * (rnd() < 0.12 ? -1 : 1) * (0.35 + this.heat);
-    // pulses travel around the bezel
-    const np = 1 + (this.heat * 3 | 0);
+    // pulses travel around the bezel — burst multiplies them
+    const np = 1 + (this.heat * 3 | 0) + (B * 4 | 0);
     for (let i = 0; i < np; i++)
-      this.ringPulses.push({ a: rnd() * TAU, v: rr(1.2, 2.8) * (rnd() < 0.5 ? 1 : -1), born: this.t, life: rr(1.8, 3.4) });
-    // every 8th beat: comets fall inward from the bezel to the core
-    if (this.beatN % 8 === 0)
-      for (let i = 0; i < 3 + (this.heat * 3 | 0); i++)
-        this.comets.push({ a: rnd() * TAU, r: R0 * 4.5, v: rr(R0 * 2.2, R0 * 4), born: this.t });
+      this.ringPulses.push({ a: rnd() * TAU, v: rr(1.2, 2.8) * (1 + B * 0.6) * (rnd() < 0.5 ? 1 : -1), born: this.t, life: rr(1.8, 3.4) });
+    // comets: every 8th beat, plus at burst peaks
+    if (this.beatN % 8 === 0 || B > 0.9)
+      for (let i = 0; i < 3 + (this.heat * 3 | 0) + (B > 0.9 ? 4 : 0); i++)
+        this.comets.push({ a: rnd() * TAU, r: R0 * 4.5, v: rr(R0 * 2.2, R0 * 4) * (1 + B * 0.4), born: this.t });
     this.beatT = Math.max(this.beatT, 0.09);
     if (typeof SYMPH !== 'undefined') SYMPH.hit(this.beatN);
   },
@@ -288,8 +297,10 @@ const ENGINE = {
     else if (this.beatT <= 0) { this.beatT += rr(1.2, 2.6); this.env = Math.max(this.env, 0.35); }
     this.env *= Math.exp(-dt * 3.2);
     this.heat = Math.max(0.04, this.heat * Math.exp(-dt * 0.22));   // cools over ~10s idle
+    this.burst *= Math.exp(-dt * 1.7);                              // burst fades in ~0.6s
+    this.camKick *= Math.exp(-dt * 3.5);
     this.spin += dt * (0.08 + this.env * 0.5 + this.heat * 0.15);
-    this.camZ = 1 + 0.02 * Math.sin(this.t * 0.23) + 0.018 * this.env;
+    this.camZ = 1 + 0.02 * Math.sin(this.t * 0.23) + 0.018 * this.env + this.camKick;
 
     for (const c of this.chips) {
       const k = Math.min(1, (this.t - c.born) / 0.9);
@@ -422,7 +433,7 @@ const ENGINE = {
 
     // beams / ripples
     for (const b of this.beams) {
-      const age = (this.t - b.born) / 1.4, w = 0.16 * (1 - age * 0.5);
+      const age = (this.t - b.born) / 1.4, w = (b.w || 0.16) * (1 - age * 0.5);
       const g = S.createRadialGradient(cx, cy, R0, cx, cy, R0 * 5.2);
       g.addColorStop(0, col(0.5 * (1 - age))); g.addColorStop(1, 'rgba(0,0,0,0)');
       S.fillStyle = g;
@@ -452,13 +463,13 @@ const ENGINE = {
     }
     S.stroke();
 
-    // core (also into glow buffer)
-    const pulse = 1 + this.env * 0.22;
+    // core (also into glow buffer) — burst punches the radius and glow
+    const pulse = 1 + this.env * 0.22 + this.burst * 0.10;
     const cg = S.createRadialGradient(cx, cy, 0, cx, cy, R0 * pulse);
     cg.addColorStop(0, col(0.55 + this.env * 0.3)); cg.addColorStop(0.55, col(0.12)); cg.addColorStop(1, 'rgba(0,0,0,0)');
     S.fillStyle = cg; S.beginPath(); S.arc(cx, cy, R0 * pulse, 0, TAU); S.fill();
-    G.fillStyle = col(0.34 + this.env * 0.3);
-    G.beginPath(); G.arc(cx, cy, R0 * 0.8, 0, TAU); G.fill();
+    G.fillStyle = col(Math.min(1, 0.34 + this.env * 0.3 + this.burst * 0.35));
+    G.beginPath(); G.arc(cx, cy, R0 * 0.8 * (1 + this.burst * 0.25), 0, TAU); G.fill();
     S.strokeStyle = col(0.9); S.lineWidth = 1.6;
     S.beginPath(); S.arc(cx, cy, R0 * 0.62, 0, TAU); S.stroke();
     S.setLineDash([R0 * 0.22, R0 * 0.16]);
@@ -542,7 +553,7 @@ const ENGINE = {
     S.setTransform(DPR, 0, 0, DPR, 0, 0);
     S.globalCompositeOperation = 'lighter';
     if (HAS_F) S.filter = 'blur(5px)';
-    S.globalAlpha = 0.9;
+    S.globalAlpha = Math.min(1, 0.88 + this.burst * 0.25);
     S.drawImage(glowC, 0, 0, W, H);
     S.filter = 'none'; S.globalAlpha = 1; S.globalCompositeOperation = 'source-over';
 
@@ -556,9 +567,20 @@ const ENGINE = {
       const my = gy0 + gh * (1 - k);
       S.strokeStyle = '#eef1f5'; S.lineWidth = 2;
       S.beginPath(); S.moveTo(gx - 4, my); S.lineTo(gx + 9, my); S.stroke();
+      // burst marker: dashed, hotter color, rides above heat when spiking
+      const by = gy0 + gh * (1 - Math.min(1, this.burst));
+      if (this.burst > 0.06) {
+        S.strokeStyle = heatColor(Math.min(1, k + 0.3), 0.95); S.lineWidth = 2; S.setLineDash([3, 2]);
+        S.beginPath(); S.moveTo(gx - 3, by); S.lineTo(gx + 8, by); S.stroke();
+        S.setLineDash([]);
+      }
       S.fillStyle = 'rgba(238,241,245,.75)'; S.font = `600 8px ${MONO()}`;
       S.fillText('HEAT', gx - 4, gy0 - 8);
       S.fillText(String(Math.round(k * 100)).padStart(2, '0') + '%', gx - 4, gy0 + gh + 12);
+      if (this.burst > 0.06) {
+        S.fillStyle = heatColor(Math.min(1, k + 0.3), 0.9);
+        S.fillText('BST' + String(Math.round(Math.min(1, this.burst) * 100)).padStart(2, '0'), gx - 4, gy0 + gh + 24);
+      }
     }
 
     // vignette
@@ -632,7 +654,7 @@ function kpiTick() {
   g('k4').textContent = st.errors;
   g('stBig').textContent = `${st.phase} · ${st.calls} CALLS · ${HALO.connected ? (HALO.replaying ? 'REPLAY' : 'LIVE FEED') : 'OFFLINE'}`;
   const sm = document.querySelector('.status .sm');
-  if (sm) sm.textContent = `heat ${String(Math.round(ENGINE.heat * 100)).padStart(2, '0')}% · ${ENGINE.chips.length} nodes · local event stream · zero context injection`;
+  if (sm) sm.textContent = `heat ${String(Math.round(ENGINE.heat * 100)).padStart(2, '0')}% · burst ${String(Math.round(Math.min(1, ENGINE.burst) * 100)).padStart(2, '0')}% · ${ENGINE.chips.length} nodes · local event stream`;
 }
 setInterval(kpiTick, 1200);
 
@@ -746,8 +768,8 @@ const SYMPH = (() => {
   try { st = { ...st, ...(JSON.parse(localStorage.getItem('helios.score') || 'null') || {}) }; } catch (e) {}
   const save = () => { try { localStorage.setItem('helios.score', JSON.stringify(st)); } catch (e) {} };
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-  const PROG = [ // [root midi, chord tones]
-    [45, [57, 60, 64]], [41, [53, 57, 60]], [48, [55, 60, 64]], [43, [55, 59, 62]]
+  const PROG = [ // bright major: C — G — Am — F, open high voicings (uplifting, not somber)
+    [48, [64, 67, 72, 74]], [43, [62, 67, 71, 74]], [45, [64, 69, 72, 76]], [41, [65, 69, 72, 77]]
   ];
   let chordI = 0;
 
@@ -771,8 +793,8 @@ const SYMPH = (() => {
     for (const note of PROG[0][1]) voice(note);
     function voice(note) {
       const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
-      o1.type = o2.type = 'sawtooth';
-      o1.frequency.value = mtof(note); o2.frequency.value = mtof(note); o2.detune.value = 7;
+      o1.type = 'triangle'; o2.type = 'sine';                 // soft shimmer instead of dark saws
+      o1.frequency.value = mtof(note); o2.frequency.value = mtof(note) * 2;   // octave sparkle
       g.gain.value = 0;
       o1.connect(g); o2.connect(g); g.connect(padFilter);
       o1.start(); o2.start();
@@ -798,13 +820,17 @@ const SYMPH = (() => {
     setInterval(() => {
       if (!ctx || ctx.state !== 'running') return;
       const heat = ENGINE ? ENGINE.heat : 0.3;
-      padFilter.frequency.linearRampToValueAtTime(300 + heat * 2200, ctx.currentTime + 0.3);
+      padFilter.frequency.linearRampToValueAtTime(600 + heat * 2600, ctx.currentTime + 0.3);
       master.gain.linearRampToValueAtTime(volK(), ctx.currentTime + 0.4);
-      const dt8 = 0.25;
+      const dt8 = 0.20;                                        // ~150bpm eighths: brisk, forward-moving
       while (nextNote < ctx.currentTime + 0.3) {
         if (nextNote < ctx.currentTime) nextNote = ctx.currentTime;
-        if (step % 32 === 0) { chordI = (chordI + 1) % PROG.length; bass(PROG[chordI][0], nextNote); }
-        if (heat > 0.18 && rnd() < 0.35 + heat * 0.5) arp(PROG[chordI][1][(rnd() * 3) | 0] + 12, nextNote, heat);
+        if (step % 30 === 0) {                                   // chord every ~6s
+          chordI = (chordI + 1) % PROG.length;
+          bass(PROG[chordI][0], nextNote);
+          bell(PROG[chordI][1][0] + 24, nextNote);              // bright ping on the change
+        }
+        if (heat > 0.12 && rnd() < 0.5 + heat * 0.4) arp(PROG[chordI][1][(rnd() * PROG[chordI][1].length) | 0] + 12, nextNote, heat);
         nextNote += dt8; step++;
       }
     }, 120);
@@ -813,19 +839,31 @@ const SYMPH = (() => {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'sine'; o.frequency.value = mtof(midi);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.16, t + 0.08);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + 2.3);
+    g.gain.exponentialRampToValueAtTime(0.14, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.7);
+  }
+  function bell(midi, t) {                                      // bright ping marks each chord change
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o2.type = 'sine';
+    o.frequency.value = mtof(midi); o2.frequency.value = mtof(midi) * 2.01;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.10, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    o.connect(g); o2.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 1.2); o2.start(t); o2.stop(t + 1.2);
   }
   function arp(midi, t, heat) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
-    o.type = 'triangle'; o.frequency.value = mtof(midi);
-    f.type = 'lowpass'; f.frequency.value = 1200 + heat * 3000;
-    const v = 0.02 + heat * 0.07;
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'triangle'; o2.type = 'sine';
+    o.frequency.value = mtof(midi); o2.frequency.value = mtof(midi) * 2;      // octave sparkle
+    f.type = 'highpass'; f.frequency.value = 300;                             // pluck, no mud
+    const v = 0.028 + heat * 0.08;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(v, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-    o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + 0.25);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.008);                        // fast pluck attack
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.2); o2.start(t); o2.stop(t + 0.2);
   }
   // event percussion: every tool call = a hat; every 4th = a soft kick
   function hit(beatN) {
@@ -834,15 +872,15 @@ const SYMPH = (() => {
     if (beatN % 4 === 0) {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'sine';
-      o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.11);
-      g.gain.setValueAtTime(0.12 + heat * 0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(58, t + 0.09);
+      g.gain.setValueAtTime(0.10 + heat * 0.09, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
       o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.18);
     }
     const buf = ctx.createBufferSource(), nb = ctx.createBuffer(1, 2400, ctx.sampleRate);
     const d = nb.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (rnd() * 2 - 1) * Math.pow(1 - i / d.length, 2);
     buf.buffer = nb;
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7000;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 8600;
     const g = ctx.createGain(); g.gain.value = 0.05 + heat * 0.09;
     buf.connect(hp); hp.connect(g); g.connect(master); buf.start(t);
   }
