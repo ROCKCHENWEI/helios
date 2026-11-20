@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  AGENT HALO — orbital console engine
+  HELIOS — agent runtime thermograph console
   Visual layer: original code (rewritten from scratch, not derived from HALOFLUX).
   Event bridge, inspector, replay UI and KPI mapping are also original agent-halo code.
   Data: SSE from server/server.js — see docs/EVENTS.md.
@@ -9,7 +9,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Halo Console</title>
+<title>HELIOS Console</title>
 <style>
 :root{
   --bg:#07090c; --panel:#0c0f13; --line:#232830; --line2:#39404b;
@@ -40,6 +40,17 @@ header{display:grid;grid-template-columns:minmax(200px,1.4fr) repeat(5,minmax(0,
 .status .big{font-size:12px;font-weight:800;letter-spacing:1.5px;color:var(--white)}
 .status .sm{font-size:9px;color:var(--dim);margin-top:2px}
 .hint{position:absolute;right:14px;bottom:12px;font-size:8.5px;color:var(--faint);pointer-events:none;letter-spacing:1px}
+.symph{position:absolute;top:10px;right:14px;z-index:3;display:flex;align-items:center;gap:6px;
+  border:1px solid var(--line2);padding:2px 8px;background:rgba(8,10,13,.85);user-select:none}
+.symph:hover{border-color:var(--text)}
+.symph .sbtn{cursor:pointer;font-size:9px;letter-spacing:1px;color:var(--dim)}
+.symph.on .sbtn{color:var(--white)}
+.symph .eq{display:inline-flex;align-items:flex-end;gap:1px;height:8px;margin-right:4px}
+.symph .eq b{width:2px;background:var(--teal);height:2px}
+.symph.on .eq b{animation:eqb 0.9s ease-in-out infinite}
+.symph.on .eq b:nth-child(2){animation-delay:.2s}.symph.on .eq b:nth-child(3){animation-delay:.45s}
+@keyframes eqb{0%,100%{height:2px}50%{height:8px}}
+.symph input[type=range]{width:64px;accent-color:var(--teal);height:2px}
 
 /* feed */
 .feedwrap{border-top:1px solid var(--line);background:var(--panel);padding:8px 16px 10px}
@@ -84,7 +95,7 @@ body.wp header,body.wp .feedwrap,body.wp .status,body.wp .hint,body.wp #rplay,bo
 <body>
 <div class="app">
   <header>
-    <div class="brand"><h1>AGENT HALO</h1><p>ORBITAL CONSOLE · AI-AGENT RUNTIME TELEMETRY</p></div>
+    <div class="brand"><h1>HELIOS</h1><p>AGENT RUNTIME THERMOGRAPHY · LIVE TELEMETRY</p></div>
     <div class="kpi"><div class="k">TOOL CALLS</div><div class="v" id="k0">0</div><div class="seg"><i></i></div></div>
     <div class="kpi"><div class="k">TOKENS</div><div class="v pink" id="k1">0</div><div class="seg"><i></i></div></div>
     <div class="kpi"><div class="k">COST</div><div class="v" id="k2">$0.00</div><div class="seg"><i></i></div></div>
@@ -94,6 +105,10 @@ body.wp header,body.wp .feedwrap,body.wp .status,body.wp .hint,body.wp #rplay,bo
 
   <div class="stage" id="stageWrap">
     <canvas id="stage"></canvas>
+    <div class="symph" id="symph">
+      <span class="sbtn" id="symphBtn" title="adaptive score on/off (M)"><i class="eq"><b></b><b></b><b></b></i><em id="symphTxt" style="font-style:normal">SCORE OFF</em></span>
+      <input type="range" id="symphVol" min="0" max="100" step="1" value="55" title="音量">
+    </div>
     <div class="status"><div class="big" id="stBig">BOOT</div><div class="sm">tool calls · local event stream · zero context injection</div></div>
     <div class="hint">R REPLAY · CLICK A NODE · DBL-CLICK FULLSCREEN</div>
     <div class="rplay" id="rplay">
@@ -180,12 +195,14 @@ const stage = document.getElementById('stage');
 const S = stage.getContext('2d');
 let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, R0 = 0;
 
-const PHASE_TINT = {
-  PLAN: [143, 216, 198], IMPLEMENT: [183, 168, 236], TEST: [236, 176, 205],
-  DEBUG: [233, 138, 160], VERIFY: [195, 208, 140], RUN: [154, 168, 190], REPLAY: [154, 168, 190], BOOT: [110, 118, 128]
-};
-const tint = () => PHASE_TINT[HALO.stats.phase] || PHASE_TINT.BOOT;
-const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+/* thermal colormap: cold (idle) → hot (fast runs) — one deterministic scale, no random hue */
+const HEAT_STOPS = [[10, 22, 54], [14, 74, 110], [26, 158, 140], [214, 190, 80], [224, 118, 48], [228, 64, 64]];
+function heatColor(k, a) {
+  const p = clamp(k, 0, 0.999) * (HEAT_STOPS.length - 1), i = p | 0, f = p - i;
+  const A = HEAT_STOPS[i], B = HEAT_STOPS[i + 1];
+  return `rgba(${A[0] + (B[0] - A[0]) * f | 0},${A[1] + (B[1] - A[1]) * f | 0},${A[2] + (B[2] - A[2]) * f | 0},${a})`;
+}
+const rgba = heatColor;
 const MONO = () => getComputedStyle(document.body).fontFamily;
 
 function resize() {
@@ -200,21 +217,33 @@ window.addEventListener('resize', resize);
 
 const ENGINE = {
   t: 0, beatN: 0, env: 0, sinceBeat: 9, beatT: 0.5, spin: 0, camZ: 1,
-  chips: [], beams: [], ripples: [], sparks: [], slotAng: rnd() * TAU,
+  heat: 0.04,                                   // sustained beat-rate: cold idle → hot bursts
+  chips: [], beams: [], ripples: [], sparks: [], streaks: [], slotAng: rnd() * TAU,
 
   ripple(err) { this.ripples.push({ born: this.t, err }); },
 
   beat() {
     this.beatN++; this.sinceBeat = 0;
+    this.heat = Math.min(1, this.heat + 0.22);
     const card = HALO.cards.shift();
     if (card) this.spawnChip(card);
     if (this.beatN % 8 === 0) this.beams.push({ a: rnd() * TAU, born: this.t });
+    // halo rays: lines shooting off the outer ring with fading trails
+    const nStreak = 1 + (this.heat * 4 | 0) + (rnd() < this.heat * 0.5 ? 1 : 0);
+    for (let i = 0; i < nStreak; i++) {
+      this.streaks.push({
+        a: rnd() * TAU, r: R0 * 4.5, w: rr(0.8, 2.2),
+        v: rr(240, 460) * (0.6 + this.heat * 0.8),
+        born: this.t, life: rr(0.55, 0.95), drift: rr(-0.25, 0.25)
+      });
+    }
     const n = 3 + (rnd() * 5 | 0);
     for (let i = 0; i < n; i++) {
       const a = rnd() * TAU, v = rr(40, 160);
       this.sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, born: this.t, life: rr(0.4, 1.1) });
     }
     this.beatT = Math.max(this.beatT, 0.09);
+    if (typeof SYMPH !== 'undefined') SYMPH.hit(this.beatN);
   },
 
   spawnChip(card) {
@@ -235,7 +264,8 @@ const ENGINE = {
     if (HALO.drainBeat()) { this.env = 1; this.beat(); }
     else if (this.beatT <= 0) { this.beatT += rr(1.2, 2.6); this.env = Math.max(this.env, 0.35); }
     this.env *= Math.exp(-dt * 3.2);
-    this.spin += dt * (0.08 + this.env * 0.5);
+    this.heat = Math.max(0.04, this.heat * Math.exp(-dt * 0.22));   // cools over ~10s idle
+    this.spin += dt * (0.08 + this.env * 0.5 + this.heat * 0.15);
     this.camZ = 1 + 0.02 * Math.sin(this.t * 0.23) + 0.018 * this.env;
 
     for (const c of this.chips) {
@@ -247,6 +277,8 @@ const ENGINE = {
       c.ty = cy + Math.sin(a) * (c.r + wob);
       c.x = cx + (c.tx - cx) * e; c.y = cy + (c.ty - cy) * e;
     }
+    for (const st of this.streaks) { st.r += st.v * dt; st.a += st.drift * dt; }
+    this.streaks = this.streaks.filter(st => this.t - st.born < st.life);
     this.chips = this.chips.filter(c => this.t - c.born < c.life);
     this.beams = this.beams.filter(b => this.t - b.born < 1.4);
     this.ripples = this.ripples.filter(r => this.t - r.born < 1.6);
@@ -260,10 +292,11 @@ const ENGINE = {
   },
 
   draw() {
-    const T = tint();
+    const k = this.heat;
+    const col = a => heatColor(k, a);
     S.setTransform(DPR, 0, 0, DPR, 0, 0);
     const bg = S.createRadialGradient(cx, cy, R0, cx, cy, Math.max(W, H) * 0.75);
-    bg.addColorStop(0, rgba(T, 0.045)); bg.addColorStop(0.5, '#080a0d'); bg.addColorStop(1, '#05070a');
+    bg.addColorStop(0, heatColor(k, 0.05 + k * 0.10)); bg.addColorStop(0.5, '#080a0d'); bg.addColorStop(1, '#05070a');
     S.fillStyle = bg; S.fillRect(0, 0, W, H);
 
     S.save();
@@ -284,7 +317,7 @@ const ENGINE = {
     for (const b of this.beams) {
       const k = (this.t - b.born) / 1.4, w = 0.16 * (1 - k * 0.5);
       const g = S.createRadialGradient(cx, cy, R0, cx, cy, R0 * 5.2);
-      g.addColorStop(0, rgba(T, 0.5 * (1 - k))); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, col(0.5 * (1 - k))); g.addColorStop(1, 'rgba(0,0,0,0)');
       S.fillStyle = g;
       S.beginPath(); S.moveTo(cx, cy);
       S.arc(cx, cy, R0 * 5.2, b.a - w, b.a + w); S.closePath(); S.fill();
@@ -293,14 +326,14 @@ const ENGINE = {
     // ripples
     for (const rp of this.ripples) {
       const k = (this.t - rp.born) / 1.6;
-      S.strokeStyle = rp.err ? `rgba(233,138,160,${0.6 * (1 - k)})` : rgba(T, 0.35 * (1 - k));
+      S.strokeStyle = rp.err ? `rgba(233,138,160,${0.6 * (1 - k)})` : col(0.35 * (1 - k));
       S.lineWidth = 2 * (1 - k) + 0.5;
       S.beginPath(); S.arc(cx, cy, R0 * (1.2 + k * 4.2), 0, TAU); S.stroke();
     }
 
     // token meter arc
     const tokK = clamp(Math.log10(1 + HALO.stats.tokens) / 6, 0, 1);
-    S.strokeStyle = rgba(T, 0.8); S.lineWidth = 3;
+    S.strokeStyle = col(0.85); S.lineWidth = 3;
     S.beginPath(); S.arc(cx, cy, R0 * 1.42, -Math.PI / 2, -Math.PI / 2 + TAU * tokK); S.stroke();
     S.strokeStyle = 'rgba(120,130,145,.15)'; S.lineWidth = 1;
     S.beginPath(); S.arc(cx, cy, R0 * 1.42, 0, TAU); S.stroke();
@@ -308,16 +341,16 @@ const ENGINE = {
     // core
     const pulse = 1 + this.env * 0.22;
     const cg = S.createRadialGradient(cx, cy, 0, cx, cy, R0 * pulse);
-    cg.addColorStop(0, rgba(T, 0.5 + this.env * 0.3)); cg.addColorStop(0.55, rgba(T, 0.10)); cg.addColorStop(1, 'rgba(0,0,0,0)');
+    cg.addColorStop(0, col(0.55 + this.env * 0.3)); cg.addColorStop(0.55, col(0.12)); cg.addColorStop(1, 'rgba(0,0,0,0)');
     S.fillStyle = cg; S.beginPath(); S.arc(cx, cy, R0 * pulse, 0, TAU); S.fill();
-    S.strokeStyle = rgba(T, 0.85); S.lineWidth = 1.6;
+    S.strokeStyle = col(0.9); S.lineWidth = 1.6;
     S.beginPath(); S.arc(cx, cy, R0 * 0.62, 0, TAU); S.stroke();
     S.setLineDash([R0 * 0.22, R0 * 0.16]);
-    S.strokeStyle = rgba(T, 0.5); S.lineWidth = 1;
+    S.strokeStyle = col(0.55); S.lineWidth = 1;
     S.beginPath(); S.arc(cx, cy, R0 * 0.95, this.spin, this.spin + TAU); S.stroke();
     S.beginPath(); S.arc(cx, cy, R0 * 1.18, -this.spin * 0.7, -this.spin * 0.7 + TAU); S.stroke();
     S.setLineDash([]);
-    S.fillStyle = rgba(T, 0.95);
+    S.fillStyle = col(0.98);
     S.font = `800 ${Math.round(R0 * 0.42)}px ${MONO()}`;
     S.textAlign = 'center'; S.textBaseline = 'middle';
     S.fillText(String(HALO.stats.phase || '·')[0], cx, cy);
@@ -367,14 +400,44 @@ const ENGINE = {
       S.globalAlpha = 1;
     }
 
+    // halo rays: lines shooting off the outer ring with fading trails
+    for (const st of this.streaks) {
+      const age = this.t - st.born, ok = 1 - age / st.life;
+      if (ok <= 0) continue;
+      const x1 = cx + Math.cos(st.a) * st.r, y1 = cy + Math.sin(st.a) * st.r;
+      const tail = Math.min(st.v * 0.22, st.r - R0 * 2.0);
+      const x0 = cx + Math.cos(st.a) * (st.r - tail), y0 = cy + Math.sin(st.a) * (st.r - tail);
+      const lg = S.createLinearGradient(x0, y0, x1, y1);
+      lg.addColorStop(0, 'rgba(0,0,0,0)');
+      lg.addColorStop(0.75, heatColor(k, 0.25 * ok));
+      lg.addColorStop(1, heatColor(Math.min(1, k + 0.25), 0.9 * ok));
+      S.strokeStyle = lg; S.lineWidth = st.w * ok + 0.4;
+      S.beginPath(); S.moveTo(x0, y0); S.lineTo(x1, y1); S.stroke();
+    }
+
     // sparks
     for (const sp of this.sparks) {
       const k = (this.t - sp.born) / sp.life;
-      S.fillStyle = rgba(T, 0.8 * (1 - k));
+      S.fillStyle = col(0.85 * (1 - k));
       S.fillRect(sp.x, sp.y, 2, 2);
     }
 
     S.restore();
+
+    // heat gauge: vertical thermal scale + live marker
+    {
+      const gx = 18, gy0 = H * 0.3, gh = H * 0.4;
+      const gg = S.createLinearGradient(0, gy0 + gh, 0, gy0);
+      for (let i = 0; i <= 5; i++) gg.addColorStop(i / 5, heatColor(i / 5, 0.85));
+      S.fillStyle = gg; S.fillRect(gx, gy0, 5, gh);
+      S.strokeStyle = 'rgba(238,241,245,.25)'; S.lineWidth = 1; S.strokeRect(gx - 0.5, gy0 - 0.5, 6, gh + 1);
+      const my = gy0 + gh * (1 - k);
+      S.strokeStyle = '#eef1f5'; S.lineWidth = 2;
+      S.beginPath(); S.moveTo(gx - 4, my); S.lineTo(gx + 9, my); S.stroke();
+      S.fillStyle = 'rgba(238,241,245,.75)'; S.font = `600 8px ${MONO()}`;
+      S.fillText('HEAT', gx - 4, gy0 - 8);
+      S.fillText(String(Math.round(k * 100)).padStart(2, '0') + '%', gx - 4, gy0 + gh + 12);
+    }
 
     const vg = S.createRadialGradient(cx, cy, Math.min(W, H) * 0.35, cx, cy, Math.max(W, H) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)');
@@ -444,6 +507,8 @@ function kpiTick() {
   g('k3').textContent = st.workers;
   g('k4').textContent = st.errors;
   g('stBig').textContent = `${st.phase} · ${st.calls} CALLS · ${HALO.connected ? (HALO.replaying ? 'REPLAY' : 'LIVE FEED') : 'OFFLINE'}`;
+  const sm = document.querySelector('.status .sm');
+  if (sm) sm.textContent = `heat ${String(Math.round(ENGINE.heat * 100)).padStart(2, '0')}% · ${ENGINE.chips.length} nodes · local event stream · zero context injection`;
 }
 setInterval(kpiTick, 1200);
 
@@ -544,6 +609,139 @@ setInterval(() => {
   if (!document.hidden || !HALO.queue.length) return;
   try { for (let i = 0; i < 12 && HALO.queue.length; i++) { if (HALO.drainBeat()) ENGINE.beat(); } } catch (e) {}
 }, 1000);
+
+/* =========================================================
+   SYMPH — adaptive electronic score (WebAudio, generative, no samples)
+   Layers follow HEAT: pad filter opens, arps & percussion rise with
+   agent activity. Chords: Am — F — C — G (8s each). Original work.
+   ========================================================= */
+const SYMPH = (() => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ctx = null, master = null, started = false;
+  let st = { on: true, vol: 55 };
+  try { st = { ...st, ...(JSON.parse(localStorage.getItem('helios.score') || 'null') || {}) }; } catch (e) {}
+  const save = () => { try { localStorage.setItem('helios.score', JSON.stringify(st)); } catch (e) {} };
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const PROG = [ // [root midi, chord tones]
+    [45, [57, 60, 64]], [41, [53, 57, 60]], [48, [55, 60, 64]], [43, [55, 59, 62]]
+  ];
+  let chordI = 0;
+
+  function graph() {
+    if (ctx || !AC) return;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = 0;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 6;
+    master.connect(comp); comp.connect(ctx.destination);
+    startPads();
+    schedule();
+  }
+  const volK = () => st.on ? Math.pow(st.vol / 100, 1.6) * 0.85 : 0;
+
+  // --- pad: two detuned saws per chord tone through a heat-driven lowpass ---
+  let padFilter = null;
+  function startPads() {
+    padFilter = ctx.createBiquadFilter(); padFilter.type = 'lowpass'; padFilter.frequency.value = 400;
+    padFilter.connect(master);
+    for (const note of PROG[0][1]) voice(note);
+    function voice(note) {
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+      o1.type = o2.type = 'sawtooth';
+      o1.frequency.value = mtof(note); o2.frequency.value = mtof(note); o2.detune.value = 7;
+      g.gain.value = 0;
+      o1.connect(g); o2.connect(g); g.connect(padFilter);
+      o1.start(); o2.start();
+      // follow chord changes with slow crossfades
+      setInterval(() => {
+        const target = PROG[chordI][1].includes(note) ? 0.11 : 0;
+        g.gain.linearRampToValueAtTime(target, ctx.currentTime + 2.4);
+        if (!PROG[chordI][1].includes(note)) {
+          o1.frequency.linearRampToValueAtTime(mtof(pickTone(note)), ctx.currentTime + 2.4);
+          o2.frequency.linearRampToValueAtTime(mtof(pickTone(note)), ctx.currentTime + 2.4);
+        }
+      }, 100);
+    }
+    function pickTone(cur) { // glide to nearest tone of current chord
+      const tones = PROG[chordI][1];
+      return tones.reduce((b, t) => Math.abs(t - cur) < Math.abs(b - cur) ? t : b, tones[0]);
+    }
+  }
+
+  // --- bass + arp on a 120bpm eighth grid ---
+  let nextNote = 0, step = 0;
+  function schedule() {
+    setInterval(() => {
+      if (!ctx || ctx.state !== 'running') return;
+      const heat = ENGINE ? ENGINE.heat : 0.3;
+      padFilter.frequency.linearRampToValueAtTime(300 + heat * 2200, ctx.currentTime + 0.3);
+      master.gain.linearRampToValueAtTime(volK(), ctx.currentTime + 0.4);
+      const dt8 = 0.25;
+      while (nextNote < ctx.currentTime + 0.3) {
+        if (nextNote < ctx.currentTime) nextNote = ctx.currentTime;
+        if (step % 32 === 0) { chordI = (chordI + 1) % PROG.length; bass(PROG[chordI][0], nextNote); }
+        if (heat > 0.18 && rnd() < 0.35 + heat * 0.5) arp(PROG[chordI][1][(rnd() * 3) | 0] + 12, nextNote, heat);
+        nextNote += dt8; step++;
+      }
+    }, 120);
+  }
+  function bass(midi, t) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = mtof(midi);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 2.3);
+  }
+  function arp(midi, t, heat) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'triangle'; o.frequency.value = mtof(midi);
+    f.type = 'lowpass'; f.frequency.value = 1200 + heat * 3000;
+    const v = 0.02 + heat * 0.07;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + 0.25);
+  }
+  // event percussion: every tool call = a hat; every 4th = a soft kick
+  function hit(beatN) {
+    if (!ctx || ctx.state !== 'running' || !st.on) return;
+    const t = ctx.currentTime + 0.01, heat = ENGINE.heat;
+    if (beatN % 4 === 0) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.11);
+      g.gain.setValueAtTime(0.12 + heat * 0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.18);
+    }
+    const buf = ctx.createBufferSource(), nb = ctx.createBuffer(1, 2400, ctx.sampleRate);
+    const d = nb.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (rnd() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+    buf.buffer = nb;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7000;
+    const g = ctx.createGain(); g.gain.value = 0.05 + heat * 0.09;
+    buf.connect(hp); hp.connect(g); g.connect(master); buf.start(t);
+  }
+
+  // --- UI ---
+  const box = document.getElementById('symph'), txt = document.getElementById('symphTxt'),
+        vol = document.getElementById('symphVol'), btn = document.getElementById('symphBtn');
+  function ui() { box.classList.toggle('on', st.on && started); txt.textContent = st.on ? (started ? 'SCORE ON' : 'SCORE · TAP') : 'SCORE OFF'; vol.value = st.vol; }
+  function kick() { graph(); if (ctx && ctx.state === 'suspended') ctx.resume(); started = true; ui(); }
+  btn.addEventListener('click', e => { e.stopPropagation(); if (!started) { st.on = true; kick(); save(); } else { st.on = !st.on; save(); if (st.on) kick(); else ui(); } });
+  vol.addEventListener('input', () => { st.vol = +vol.value; save(); });
+  ['click', 'dblclick', 'pointerdown'].forEach(n => box.addEventListener(n, e => e.stopPropagation()));
+  document.addEventListener('keydown', e => {
+    if (e.target instanceof Element && e.target.matches('input,textarea,select')) return;
+    if (e.key === 'm' || e.key === 'M') { st.on = !st.on; save(); if (st.on) kick(); else ui(); }
+  });
+  window.addEventListener('pointerdown', function once() {
+    window.removeEventListener('pointerdown', once);
+    if (st.on) kick();
+  }, { capture: true });
+  ui();
+  return { hit, kick };
+})();
 
 resize();
 requestAnimationFrame(frame);
