@@ -205,6 +205,17 @@ function heatColor(k, a) {
 const rgba = heatColor;
 const MONO = () => getComputedStyle(document.body).fontFamily;
 
+const glowC = document.createElement('canvas');
+const G = glowC.getContext('2d');
+const GS = 0.42;
+let HAS_F = (() => { try { G.filter = 'blur(2px)'; const ok = G.filter === 'blur(2px)'; G.filter = 'none'; return ok; } catch (e) { return false; } })();
+let stars = [];
+function seedStars() {
+  let sd = 20690114;
+  const nr = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296;
+  stars = Array.from({ length: 110 }, () => ({ x: nr(), y: nr(), b: 0.12 + nr() * 0.5, tw: nr() * TAU }));
+}
+seedStars();
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   const r = stage.getBoundingClientRect();
@@ -212,13 +223,15 @@ function resize() {
   stage.width = Math.ceil(W * DPR); stage.height = Math.ceil(H * DPR);
   cx = W / 2; cy = H / 2;
   R0 = Math.min(W, H) * 0.13;
+  glowC.width = Math.max(2, Math.ceil(W * GS)); glowC.height = Math.max(2, Math.ceil(H * GS));
 }
 window.addEventListener('resize', resize);
 
 const ENGINE = {
   t: 0, beatN: 0, env: 0, sinceBeat: 9, beatT: 0.5, spin: 0, camZ: 1,
   heat: 0.04,                                   // sustained beat-rate: cold idle → hot bursts
-  chips: [], beams: [], ripples: [], sparks: [], streaks: [], slotAng: rnd() * TAU,
+  bezelRot: 0, bezelVel: 0,                      // instrument bezel: stutter kicks per beat
+  chips: [], beams: [], ripples: [], sparks: [], streaks: [], ringPulses: [], comets: [], slotAng: rnd() * TAU,
 
   ripple(err) { this.ripples.push({ born: this.t, err }); },
 
@@ -242,6 +255,16 @@ const ENGINE = {
       const a = rnd() * TAU, v = rr(40, 160);
       this.sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, born: this.t, life: rr(0.4, 1.1) });
     }
+    // instrument bezel: uneven stutter kick (halo signature, original impl)
+    this.bezelVel += rr(0.4, 1.6) * (rnd() < 0.12 ? -1 : 1) * (0.35 + this.heat);
+    // pulses travel around the bezel
+    const np = 1 + (this.heat * 3 | 0);
+    for (let i = 0; i < np; i++)
+      this.ringPulses.push({ a: rnd() * TAU, v: rr(1.2, 2.8) * (rnd() < 0.5 ? 1 : -1), born: this.t, life: rr(1.8, 3.4) });
+    // every 8th beat: comets fall inward from the bezel to the core
+    if (this.beatN % 8 === 0)
+      for (let i = 0; i < 3 + (this.heat * 3 | 0); i++)
+        this.comets.push({ a: rnd() * TAU, r: R0 * 4.5, v: rr(R0 * 2.2, R0 * 4), born: this.t });
     this.beatT = Math.max(this.beatT, 0.09);
     if (typeof SYMPH !== 'undefined') SYMPH.hit(this.beatN);
   },
@@ -279,6 +302,12 @@ const ENGINE = {
     }
     for (const st of this.streaks) { st.r += st.v * dt; st.a += st.drift * dt; }
     this.streaks = this.streaks.filter(st => this.t - st.born < st.life);
+    this.bezelVel *= Math.exp(-dt * 1.8);
+    this.bezelRot += (0.05 + this.heat * 0.12 + this.bezelVel) * dt;
+    for (const rp of this.ringPulses) rp.a += rp.v * dt;
+    this.ringPulses = this.ringPulses.filter(rp => this.t - rp.born < rp.life);
+    for (const cm of this.comets) { cm.r -= cm.v * dt; cm.a += 0.3 * dt; }
+    this.comets = this.comets.filter(cm => cm.r > R0 * 1.25);
     this.chips = this.chips.filter(c => this.t - c.born < c.life);
     this.beams = this.beams.filter(b => this.t - b.born < 1.4);
     this.ripples = this.ripples.filter(r => this.t - r.born < 1.6);
@@ -294,55 +323,142 @@ const ENGINE = {
   draw() {
     const k = this.heat;
     const col = a => heatColor(k, a);
+    const rB = R0 * 4.5;                         // bezel radius (rays launch here)
+
+    // ---------- background (screen space) ----------
     S.setTransform(DPR, 0, 0, DPR, 0, 0);
     const bg = S.createRadialGradient(cx, cy, R0, cx, cy, Math.max(W, H) * 0.75);
     bg.addColorStop(0, heatColor(k, 0.05 + k * 0.10)); bg.addColorStop(0.5, '#080a0d'); bg.addColorStop(1, '#05070a');
     S.fillStyle = bg; S.fillRect(0, 0, W, H);
+    // star field (seeded, twinkling slowly)
+    S.fillStyle = '#fff';
+    for (const st of stars) {
+      S.globalAlpha = st.b * (0.5 + 0.5 * Math.sin(this.t * 0.7 + st.tw)) * 0.5;
+      S.fillRect(st.x * W, st.y * H, 1.2, 1.2);
+    }
+    S.globalAlpha = 1;
 
+    // ---------- glow buffer: bright elements drawn low-res, blurred, composited ----------
+    G.setTransform(1, 0, 0, 1, 0, 0); G.clearRect(0, 0, glowC.width, glowC.height);
+    G.setTransform(GS, 0, 0, GS, 0, 0);
+    G.translate(cx, cy); G.scale(this.camZ, this.camZ); G.translate(-cx, -cy);
+
+    // ---------- world space ----------
     S.save();
     S.translate(cx, cy); S.scale(this.camZ, this.camZ); S.translate(-cx, -cy);
     S.lineCap = 'round';
 
-    // polar grid
+    // polar grid + faint degree labels on the outer data rings
     S.strokeStyle = 'rgba(120,130,145,.09)'; S.lineWidth = 1;
     for (const m of [2.2, 3.35, 4.5]) { S.beginPath(); S.arc(cx, cy, R0 * m, 0, TAU); S.stroke(); }
     S.strokeStyle = 'rgba(120,130,145,.05)';
     for (let i = 0; i < 24; i++) {
       const a = i / 24 * TAU + this.spin * 0.06;
       S.beginPath(); S.moveTo(cx + Math.cos(a) * R0 * 1.45, cy + Math.sin(a) * R0 * 1.45);
-      S.lineTo(cx + Math.cos(a) * R0 * 4.9, cy + Math.sin(a) * R0 * 4.9); S.stroke();
+      S.lineTo(cx + Math.cos(a) * rB, cy + Math.sin(a) * rB); S.stroke();
+    }
+    S.strokeStyle = 'rgba(120,130,145,.07)';
+    for (const m of [5.6, 6.6]) { S.beginPath(); S.arc(cx, cy, R0 * m, 0, TAU); S.stroke(); }
+    S.fillStyle = 'rgba(120,130,145,.30)'; S.font = `500 7px ${MONO()}`; S.textAlign = 'center';
+    for (let d = 0; d < 360; d += 30) {
+      const a = d * Math.PI / 180;
+      S.fillText(String(d).padStart(3, '0'), cx + Math.cos(a) * R0 * 5.6, cy + Math.sin(a) * R0 * 5.6 - 3);
     }
 
-    // beams
+    // instrument bezel: dense hairline ticks, rotating with stutter + traveling pulses
+    const tick = (step, len, alpha) => {
+      S.strokeStyle = `rgba(200,210,224,${alpha})`; S.lineWidth = 1; S.beginPath();
+      const n = Math.ceil(TAU / step);
+      for (let i = 0; i <= n; i++) {
+        const a = i * step + this.bezelRot;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        S.moveTo(cx + ca * (rB - len), cy + sa * (rB - len));
+        S.lineTo(cx + ca * (rB + 1), cy + sa * (rB + 1));
+      }
+      S.stroke();
+    };
+    tick(TAU / 240, 3, 0.16); tick(TAU / 24, 7, 0.30);
+    S.strokeStyle = col(0.35); S.lineWidth = 1;
+    S.beginPath(); S.arc(cx, cy, rB, 0, TAU); S.stroke();
+    S.strokeStyle = 'rgba(200,210,224,.20)';
+    S.beginPath(); S.arc(cx, cy, rB + 2.5, 0, TAU); S.stroke();
+    for (const rp of this.ringPulses) {
+      const ok = 1 - (this.t - rp.born) / rp.life;
+      const trail = 0.22 * Math.sign(rp.v);
+      S.strokeStyle = col(0.8 * ok); S.lineWidth = 2 * ok + 0.5;
+      S.beginPath(); S.arc(cx, cy, rB, rp.a - trail, rp.a); S.stroke();
+      G.fillStyle = col(0.7 * ok);
+      G.beginPath(); G.arc(cx + Math.cos(rp.a) * rB, cy + Math.sin(rp.a) * rB, 4, 0, TAU); G.fill();
+    }
+
+    // halo rays from the bezel with fading trails (+ glow heads)
+    for (const st of this.streaks) {
+      const age = this.t - st.born, ok = 1 - age / st.life;
+      if (ok <= 0) continue;
+      const x1 = cx + Math.cos(st.a) * st.r, y1 = cy + Math.sin(st.a) * st.r;
+      const tail = Math.min(st.v * 0.22, st.r - rB * 0.55);
+      const x0 = cx + Math.cos(st.a) * (st.r - tail), y0 = cy + Math.sin(st.a) * (st.r - tail);
+      const lg = S.createLinearGradient(x0, y0, x1, y1);
+      lg.addColorStop(0, 'rgba(0,0,0,0)');
+      lg.addColorStop(0.75, heatColor(k, 0.25 * ok));
+      lg.addColorStop(1, heatColor(Math.min(1, k + 0.25), 0.9 * ok));
+      S.strokeStyle = lg; S.lineWidth = st.w * ok + 0.4;
+      S.beginPath(); S.moveTo(x0, y0); S.lineTo(x1, y1); S.stroke();
+      G.fillStyle = heatColor(Math.min(1, k + 0.3), 0.8 * ok);
+      G.beginPath(); G.arc(x1, y1, st.w * 1.6 + 1, 0, TAU); G.fill();
+    }
+
+    // inward comets (bezel → core) on big beats
+    for (const cm of this.comets) {
+      const x1 = cx + Math.cos(cm.a) * cm.r, y1 = cy + Math.sin(cm.a) * cm.r;
+      const x0 = cx + Math.cos(cm.a) * (cm.r + cm.v * 0.10), y0 = cy + Math.sin(cm.a) * (cm.r + cm.v * 0.10);
+      const lg = S.createLinearGradient(x0, y0, x1, y1);
+      lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, heatColor(Math.min(1, k + 0.3), 0.85));
+      S.strokeStyle = lg; S.lineWidth = 1.4;
+      S.beginPath(); S.moveTo(x0, y0); S.lineTo(x1, y1); S.stroke();
+      G.fillStyle = heatColor(Math.min(1, k + 0.3), 0.9);
+      G.beginPath(); G.arc(x1, y1, 2.6, 0, TAU); G.fill();
+    }
+
+    // beams / ripples
     for (const b of this.beams) {
-      const k = (this.t - b.born) / 1.4, w = 0.16 * (1 - k * 0.5);
+      const age = (this.t - b.born) / 1.4, w = 0.16 * (1 - age * 0.5);
       const g = S.createRadialGradient(cx, cy, R0, cx, cy, R0 * 5.2);
-      g.addColorStop(0, col(0.5 * (1 - k))); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, col(0.5 * (1 - age))); g.addColorStop(1, 'rgba(0,0,0,0)');
       S.fillStyle = g;
       S.beginPath(); S.moveTo(cx, cy);
       S.arc(cx, cy, R0 * 5.2, b.a - w, b.a + w); S.closePath(); S.fill();
     }
-
-    // ripples
     for (const rp of this.ripples) {
-      const k = (this.t - rp.born) / 1.6;
-      S.strokeStyle = rp.err ? `rgba(233,138,160,${0.6 * (1 - k)})` : col(0.35 * (1 - k));
-      S.lineWidth = 2 * (1 - k) + 0.5;
-      S.beginPath(); S.arc(cx, cy, R0 * (1.2 + k * 4.2), 0, TAU); S.stroke();
+      const kk = (this.t - rp.born) / 1.6;
+      S.strokeStyle = rp.err ? `rgba(233,138,160,${0.6 * (1 - kk)})` : col(0.35 * (1 - kk));
+      S.lineWidth = 2 * (1 - kk) + 0.5;
+      S.beginPath(); S.arc(cx, cy, R0 * (1.2 + kk * 4.2), 0, TAU); S.stroke();
     }
 
-    // token meter arc
+    // token meter arc + fine ticks around it
     const tokK = clamp(Math.log10(1 + HALO.stats.tokens) / 6, 0, 1);
     S.strokeStyle = col(0.85); S.lineWidth = 3;
     S.beginPath(); S.arc(cx, cy, R0 * 1.42, -Math.PI / 2, -Math.PI / 2 + TAU * tokK); S.stroke();
     S.strokeStyle = 'rgba(120,130,145,.15)'; S.lineWidth = 1;
     S.beginPath(); S.arc(cx, cy, R0 * 1.42, 0, TAU); S.stroke();
+    S.strokeStyle = 'rgba(200,210,224,.14)';
+    S.beginPath();
+    for (let i = 0; i < 60; i++) {
+      const a = i / 60 * TAU - Math.PI / 2;
+      const L = i % 5 === 0 ? 5 : 2.5;
+      S.moveTo(cx + Math.cos(a) * (R0 * 1.55), cy + Math.sin(a) * (R0 * 1.55));
+      S.lineTo(cx + Math.cos(a) * (R0 * 1.55 + L), cy + Math.sin(a) * (R0 * 1.55 + L));
+    }
+    S.stroke();
 
-    // core
+    // core (also into glow buffer)
     const pulse = 1 + this.env * 0.22;
     const cg = S.createRadialGradient(cx, cy, 0, cx, cy, R0 * pulse);
     cg.addColorStop(0, col(0.55 + this.env * 0.3)); cg.addColorStop(0.55, col(0.12)); cg.addColorStop(1, 'rgba(0,0,0,0)');
     S.fillStyle = cg; S.beginPath(); S.arc(cx, cy, R0 * pulse, 0, TAU); S.fill();
+    G.fillStyle = col(0.34 + this.env * 0.3);
+    G.beginPath(); G.arc(cx, cy, R0 * 0.8, 0, TAU); G.fill();
     S.strokeStyle = col(0.9); S.lineWidth = 1.6;
     S.beginPath(); S.arc(cx, cy, R0 * 0.62, 0, TAU); S.stroke();
     S.setLineDash([R0 * 0.22, R0 * 0.16]);
@@ -355,74 +471,80 @@ const ENGINE = {
     S.textAlign = 'center'; S.textBaseline = 'middle';
     S.fillText(String(HALO.stats.phase || '·')[0], cx, cy);
 
-    // chips (tool-call nodes)
+    // chips: spawn pop, freshest get path text + glow
+    S.textBaseline = 'alphabetic';
     for (const c of this.chips) {
       const age = this.t - c.born;
       const fade = Math.min(1, age / 0.4) * Math.min(1, (c.life - age) / 1.2);
       if (fade <= 0) continue;
-      const col = HALO.tints[c.tool] || '#c6cbd4';
-      const sz = 9 + (c.tool === 'Spawn' ? 3 : 0);
+      const colr = HALO.tints[c.tool] || '#c6cbd4';
+      const pop = 1 - Math.pow(1 - Math.min(1, age / 0.25), 2);
+      const sz = (9 + (c.tool === 'Spawn' ? 3 : 0)) * (0.55 + 0.45 * pop);
       S.globalAlpha = fade;
-      S.fillStyle = 'rgba(10,13,17,.9)'; S.strokeStyle = col; S.lineWidth = 1.1;
+      S.fillStyle = 'rgba(10,13,17,.92)'; S.strokeStyle = colr; S.lineWidth = 1.1;
       S.beginPath(); S.roundRect(c.x - sz, c.y - sz * 0.8, sz * 2, sz * 1.6, 3); S.fill(); S.stroke();
-      S.fillStyle = col; S.font = `700 ${Math.round(sz)}px ${MONO()}`;
+      S.fillStyle = colr; S.font = `700 ${Math.round(sz)}px ${MONO()}`;
       S.textAlign = 'center'; S.textBaseline = 'middle';
       S.fillText(HALO.glyphOf(c.tool), c.x, c.y + 0.5);
       const tl = clamp(String(c.title || '').length * 1.4, 4, 26);
-      S.strokeStyle = col; S.lineWidth = 1; S.globalAlpha = fade * 0.55;
+      S.strokeStyle = colr; S.lineWidth = 1; S.globalAlpha = fade * 0.55;
       S.beginPath(); S.moveTo(c.x - tl / 2, c.y + sz * 0.8 + 4); S.lineTo(c.x + tl / 2, c.y + sz * 0.8 + 4); S.stroke();
       if (c.dur > 60) {
         const dk = clamp(Math.log10(1 + c.dur) / 4, 0.08, 1);
         S.strokeStyle = 'rgba(238,241,245,.8)'; S.globalAlpha = fade;
         S.beginPath(); S.moveTo(c.x - tl / 2, c.y + sz * 0.8 + 7); S.lineTo(c.x - tl / 2 + tl * dk, c.y + sz * 0.8 + 7); S.stroke();
       }
-      if (age < 2.2) {
-        S.globalAlpha = fade * (1 - age / 2.2) * 0.4;
-        S.strokeStyle = col; S.lineWidth = 0.8;
+      if (age < 4 && String(c.title || '').length > 3) {   // readable path on fresh nodes
+        S.globalAlpha = fade * (1 - (age - 2.5) / 1.5);
+        S.fillStyle = 'rgba(200,206,216,.85)'; S.font = `500 6.5px ${MONO()}`;
+        S.fillText(String(c.title).slice(-26), c.x, c.y + sz * 0.8 + 16);
+      }
+      if (age < 2) {
+        G.fillStyle = colr; G.globalAlpha = 0.5 * (1 - age / 2);
+        G.beginPath(); G.arc(c.x, c.y, sz * 1.4, 0, TAU); G.fill(); G.globalAlpha = 1;
+        S.globalAlpha = fade * (1 - age / 2) * 0.4;
+        S.strokeStyle = colr; S.lineWidth = 0.8;
         S.beginPath(); S.moveTo(cx, cy); S.lineTo(c.x, c.y); S.stroke();
       }
       S.globalAlpha = 1; S.textAlign = 'left'; S.textBaseline = 'alphabetic';
     }
 
-    // workers (outer satellites)
+    // workers: satellites on the bezel
     for (const w of HALO.workers) {
-      const wr = R0 * 4.5, pulse2 = 0.6 + 0.4 * Math.sin(w.t * 2.4);
-      const wx = cx + Math.cos(w.a) * wr, wy = cy + Math.sin(w.a) * wr;
-      const col = w.ok === false && w.dying ? '#e98aa0' : '#ecb0cd';
+      const pulse2 = 0.6 + 0.4 * Math.sin(w.t * 2.4);
+      const wx = cx + Math.cos(w.a) * (rB + 14), wy = cy + Math.sin(w.a) * (rB + 14);
+      const colr = w.ok === false && w.dying ? '#e98aa0' : '#ecb0cd';
       S.globalAlpha = w.fade;
-      S.strokeStyle = col; S.lineWidth = 3.5 * pulse2;
+      S.strokeStyle = colr; S.lineWidth = 3.5 * pulse2;
       S.beginPath(); S.arc(wx, wy, 7, w.a + TAU * 0.1, w.a + TAU * 0.6); S.stroke();
       S.lineWidth = 0.8; S.globalAlpha = w.fade * 0.4;
       S.beginPath(); S.moveTo(cx, cy); S.lineTo(wx, wy); S.stroke();
       S.globalAlpha = w.fade; S.fillStyle = '#eef1f5';
       S.font = `600 10px ${MONO()}`;
       S.fillText(w.name, wx + 10, wy + 3);
+      G.globalAlpha = w.fade * 0.6; G.fillStyle = colr;
+      G.beginPath(); G.arc(wx, wy, 6, 0, TAU); G.fill(); G.globalAlpha = 1;
       S.globalAlpha = 1;
-    }
-
-    // halo rays: lines shooting off the outer ring with fading trails
-    for (const st of this.streaks) {
-      const age = this.t - st.born, ok = 1 - age / st.life;
-      if (ok <= 0) continue;
-      const x1 = cx + Math.cos(st.a) * st.r, y1 = cy + Math.sin(st.a) * st.r;
-      const tail = Math.min(st.v * 0.22, st.r - R0 * 2.0);
-      const x0 = cx + Math.cos(st.a) * (st.r - tail), y0 = cy + Math.sin(st.a) * (st.r - tail);
-      const lg = S.createLinearGradient(x0, y0, x1, y1);
-      lg.addColorStop(0, 'rgba(0,0,0,0)');
-      lg.addColorStop(0.75, heatColor(k, 0.25 * ok));
-      lg.addColorStop(1, heatColor(Math.min(1, k + 0.25), 0.9 * ok));
-      S.strokeStyle = lg; S.lineWidth = st.w * ok + 0.4;
-      S.beginPath(); S.moveTo(x0, y0); S.lineTo(x1, y1); S.stroke();
     }
 
     // sparks
     for (const sp of this.sparks) {
-      const k = (this.t - sp.born) / sp.life;
-      S.fillStyle = col(0.85 * (1 - k));
+      const kk = (this.t - sp.born) / sp.life;
+      S.fillStyle = col(0.85 * (1 - kk));
       S.fillRect(sp.x, sp.y, 2, 2);
+      G.fillStyle = col(0.5 * (1 - kk));
+      G.fillRect(sp.x - 1, sp.y - 1, 4, 4);
     }
 
     S.restore();
+
+    // ---------- composite glow (additive, blurred) ----------
+    S.setTransform(DPR, 0, 0, DPR, 0, 0);
+    S.globalCompositeOperation = 'lighter';
+    if (HAS_F) S.filter = 'blur(5px)';
+    S.globalAlpha = 0.9;
+    S.drawImage(glowC, 0, 0, W, H);
+    S.filter = 'none'; S.globalAlpha = 1; S.globalCompositeOperation = 'source-over';
 
     // heat gauge: vertical thermal scale + live marker
     {
@@ -439,11 +561,13 @@ const ENGINE = {
       S.fillText(String(Math.round(k * 100)).padStart(2, '0') + '%', gx - 4, gy0 + gh + 12);
     }
 
+    // vignette
     const vg = S.createRadialGradient(cx, cy, Math.min(W, H) * 0.35, cx, cy, Math.max(W, H) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)');
     S.fillStyle = vg; S.fillRect(0, 0, W, H);
   },
 };
+
 
 /* ---- main loop ---- */
 let lastT = performance.now();
