@@ -327,7 +327,7 @@ const ENGINE = {
     this.chips.push({
       ...card, born: this.t, life: rr(7, 11),
       r: base * rr(0.97, 1.06), ang: this.slotAng + rr(-0.09, 0.09),
-      x: cx, y: cy, tx: 0, ty: 0
+      x: cx, y: cy, tx: 0, ty: 0, hist: []
     });
     if (this.chips.length > 60) this.chips.shift();
   },
@@ -533,6 +533,25 @@ const ENGINE = {
       const colr = HALO.tints[c.tool] || '#c6cbd4';
       const pop = 1 - Math.pow(1 - Math.min(1, age / 0.25), 2);
       const sz = (9 + (c.tool === 'Spawn' ? 3 : 0)) * (0.55 + 0.45 * pop);
+      // launch trail: thin gradient streak along the launch path (core → node).
+      // Length = 85% of the launch distance, slowly retracting after settle;
+      // width is a fixed hairline — only the length is emphasized.
+      if (age < 3.2) {
+        const dx = c.x - cx, dy = c.y - cy, dist = Math.hypot(dx, dy) || 1;
+        const retract = age < 0.9 ? 1 : 1 - (age - 0.9) / 2.3;  // holds, then retracts
+        const L = dist * 0.85 * clamp(retract, 0, 1);
+        if (L > 6) {
+          const ux = dx / dist, uy = dy / dist;
+          const x0 = c.x - ux * L, y0 = c.y - uy * L;
+          const lg = S.createLinearGradient(x0, y0, c.x, c.y);
+          lg.addColorStop(0, 'rgba(0,0,0,0)');
+          lg.addColorStop(0.55, col(0.20 * fade));
+          lg.addColorStop(1, colr);
+          S.globalAlpha = fade * clamp(retract, 0, 1) * 0.85;
+          S.strokeStyle = lg; S.lineWidth = 1;                  // fixed width
+          S.beginPath(); S.moveTo(x0, y0); S.lineTo(c.x, c.y); S.stroke();
+        }
+      }
       S.globalAlpha = fade;
       S.fillStyle = 'rgba(10,13,17,.92)'; S.strokeStyle = colr; S.lineWidth = 1.1;
       S.beginPath(); S.roundRect(c.x - sz, c.y - sz * 0.8, sz * 2, sz * 1.6, 3); S.fill(); S.stroke();
