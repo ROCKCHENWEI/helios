@@ -12,115 +12,157 @@
 <title>HELIOS Console</title>
 <style>
 :root{
-  --bg:#07090c; --panel:#0c0f13; --line:#232830; --line2:#39404b;
-  --text:#c6cbd4; --dim:#68707c; --faint:#3d434d; --white:#eef1f5;
+  --bg:#04060a; --bar:#070a10; --line:#1b2330; --line2:#2c3646;
+  --fg:#dbe3ec; --dim:#7d8896; --faint:#4a5361; --white:#f4f7fb; --live:#ffb454;
   --teal:#8fd8c6; --violet:#b7a8ec; --pink:#ecb0cd; --lime:#c3d08c; --red:#e98aa0;
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
 }
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--mono);overflow:hidden}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mono);overflow:hidden}
 .app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh}
+.main{display:grid;grid-template-columns:178px minmax(0,1fr);min-height:0}
 
-/* header KPIs */
-header{display:grid;grid-template-columns:minmax(200px,1.4fr) repeat(5,minmax(0,1fr));align-items:end;
-  border-bottom:1px solid var(--line);padding:9px 16px 0;background:#090b0e}
-.brand h1{margin:0;font-size:18px;font-weight:800;letter-spacing:2px;color:var(--white)}
-.brand p{margin:2px 0 7px;font-size:8.5px;letter-spacing:1.4px;color:var(--dim)}
-.kpi{padding:0 8px 7px;position:relative}
-.kpi .k{font-size:8.5px;letter-spacing:1.2px;color:var(--dim)}
-.kpi .v{font-size:15px;font-weight:800;color:var(--white);font-variant-numeric:tabular-nums}
-.kpi .v.pink{color:var(--pink)}
-.kpi .seg{position:absolute;left:8px;right:0;bottom:-1px;height:2px;background:var(--line)}
-.kpi .seg i{display:block;height:100%;background:var(--teal);width:0;transition:width 1s ease}
+/* ---- top command bar ---- */
+.top{display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--bar)}
+.top .brand{padding:9px 16px;border-right:1px solid var(--line)}
+.top .brand h1{font-size:15px;letter-spacing:3px;font-weight:800;color:var(--white)}
+.top .brand p{font-size:8px;letter-spacing:2px;color:var(--dim);margin-top:2px}
+.clock{display:flex;align-items:center;padding:0 20px;border-right:1px solid var(--line)}
+.clock small{font-size:8px;color:var(--dim);display:block;letter-spacing:1.5px}
+.clock span{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--white)}
+.kpis{flex:1;display:grid;grid-template-columns:repeat(5,1fr);align-items:center}
+.kpi{padding:5px 12px;border-right:1px solid var(--line)}
+.kpi .k{font-size:8px;letter-spacing:1.5px;color:var(--dim)}
+.kpi .v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--white)}
+.kpi .v.hot{color:var(--live)}
+.live{display:flex;align-items:center;padding:0 16px;gap:8px}
+.live .dot{display:flex;align-items:center;gap:6px;font-size:9px;letter-spacing:2px;color:var(--live)}
+.live .dot i{width:7px;height:7px;border-radius:50%;background:var(--live);animation:blink 1.6s steps(1) infinite}
+@keyframes blink{50%{opacity:.25}}
 
-/* stage */
+/* ---- left phase rail ---- */
+.phases{border-right:1px solid var(--line);background:var(--bar);padding:14px 0 12px;display:flex;flex-direction:column}
+.phases h2{font-size:8px;letter-spacing:2px;color:var(--faint);padding:0 14px 10px;font-weight:600}
+.phase{padding:8px 14px;border-left:2px solid transparent;color:var(--dim);font-size:11px;display:flex;justify-content:space-between}
+.phase b{font-weight:700;letter-spacing:1px}
+.phase .n{font-variant-numeric:tabular-nums;color:var(--faint)}
+.phase.on{border-left-color:var(--live);color:var(--white);background:linear-gradient(90deg,rgba(255,180,84,.07),transparent)}
+.phases .foot{margin-top:auto;padding:0 14px;font-size:8px;letter-spacing:1.5px;color:var(--faint)}
+.phases .foot b{color:var(--live);font-size:12px;display:block;margin-top:2px;font-variant-numeric:tabular-nums}
+
+/* ---- stage ---- */
 .stage{position:relative;min-height:0}
 #stage{position:absolute;inset:0;width:100%;height:100%;display:block}
-.status{position:absolute;left:14px;bottom:12px;pointer-events:none;z-index:2}
-.status .big{font-size:12px;font-weight:800;letter-spacing:1.5px;color:var(--white)}
-.status .sm{font-size:9px;color:var(--dim);margin-top:2px}
-.hint{position:absolute;right:14px;bottom:12px;font-size:8.5px;color:var(--faint);pointer-events:none;letter-spacing:1px}
-.symph{position:absolute;top:10px;right:14px;z-index:3;display:flex;align-items:center;gap:6px;
-  border:1px solid var(--line2);padding:2px 8px;background:rgba(8,10,13,.85);user-select:none}
-.symph:hover{border-color:var(--text)}
+.corner{position:absolute;width:13px;height:13px;border:1px solid var(--line2);z-index:2;pointer-events:none}
+.c1{top:8px;left:8px;border-right:0;border-bottom:0}.c2{top:8px;right:8px;border-left:0;border-bottom:0}
+.c3{bottom:8px;left:8px;border-right:0;border-top:0}.c4{bottom:8px;right:8px;border-left:0;border-top:0}
+.status{position:absolute;left:16px;bottom:14px;pointer-events:none;z-index:2}
+.status .big{font-size:11px;font-weight:800;letter-spacing:1.5px;color:var(--white)}
+.status .sm{font-size:8.5px;color:var(--dim);margin-top:2px}
+
+/* ---- score toggle ---- */
+.symph{position:absolute;top:10px;right:14px;z-index:3;display:flex;align-items:center;gap:8px;
+  border:1px solid var(--line2);padding:4px 10px;background:rgba(7,10,16,.88);user-select:none}
+.symph:hover{border-color:var(--live)}
 .symph .sbtn{cursor:pointer;font-size:9px;letter-spacing:1px;color:var(--dim)}
-.symph.on .sbtn{color:var(--white)}
+.symph.on .sbtn{color:var(--live)}
 .symph .eq{display:inline-flex;align-items:flex-end;gap:1px;height:8px;margin-right:4px}
-.symph .eq b{width:2px;background:var(--teal);height:2px}
-.symph.on .eq b{animation:eqb 0.9s ease-in-out infinite}
+.symph .eq b{width:2px;background:var(--live);height:2px}
+.symph.on .eq b{animation:eqb .9s ease-in-out infinite}
 .symph.on .eq b:nth-child(2){animation-delay:.2s}.symph.on .eq b:nth-child(3){animation-delay:.45s}
 @keyframes eqb{0%,100%{height:2px}50%{height:8px}}
-.symph input[type=range]{width:64px;accent-color:var(--teal);height:2px}
+.symph input[type=range]{width:60px;accent-color:var(--live);height:2px}
 
-/* feed */
-.feedwrap{border-top:1px solid var(--line);background:var(--panel);padding:8px 16px 10px}
-.feedwrap h3{margin:0 0 6px;font-size:8.5px;letter-spacing:1.6px;color:var(--faint)}
-.feed{display:flex;gap:18px;overflow:hidden;font-size:9.5px;flex-wrap:nowrap}
-.feed div{white-space:nowrap;color:var(--dim)}
-.feed div:last-child{color:var(--white);font-weight:600}
-.feed .vb{margin-right:6px;font-weight:700}
-.vb.read{color:var(--teal)} .vb.build{color:var(--violet)} .vb.qa{color:var(--pink)} .vb.check{color:var(--lime)}
-
-/* inspector */
-.insp{position:absolute;top:50px;right:14px;z-index:6;width:300px;max-height:calc(100% - 130px);overflow:auto;
-  background:rgba(9,11,14,.94);border:1px solid var(--line2);padding:12px 14px}
+/* ---- inspector ---- */
+.insp{position:absolute;top:50px;right:14px;z-index:6;width:298px;max-height:calc(100% - 150px);overflow:auto;
+  background:rgba(7,10,16,.95);border:1px solid var(--line2);border-left:2px solid var(--live);padding:12px 14px}
 .insp .x{position:absolute;top:6px;right:8px;cursor:pointer;color:var(--dim);font-size:12px;padding:2px 6px}
 .insp .x:hover{color:var(--white)}
 .insp .ih{font-size:12px;font-weight:800;letter-spacing:1.5px;color:var(--white)}
-.insp .ip{font-size:10px;color:var(--pink);margin:4px 0;word-break:break-all}
+.insp .ip{font-size:10px;color:var(--live);margin:4px 0;word-break:break-all}
 .insp .im{font-size:9px;color:var(--dim);line-height:1.6}
 .insp .il{font-size:8px;letter-spacing:1.2px;color:var(--faint);margin:10px 0 4px}
-.insp .row{font-size:9px;color:var(--text);line-height:1.7;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.insp .row{font-size:9px;color:var(--fg);line-height:1.7;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .insp .row:hover{color:var(--white)}
 .insp .row b{color:var(--teal);font-weight:600;margin-right:6px}
-.insp pre{font:400 8.5px/1.5 var(--mono);color:var(--teal);background:#06080a;border:1px solid var(--line);
+.insp pre{font:400 8.5px/1.5 var(--mono);color:var(--teal);background:#05070b;border:1px solid var(--line);
   padding:6px 8px;margin:8px 0 0;white-space:pre-wrap;word-break:break-all;max-height:150px;overflow:auto}
 .insp pre.err{color:var(--red)}
 
-/* replay bar */
+/* ---- replay bar ---- */
 .rplay{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:8px;
-  border:1px solid var(--line2);padding:5px 10px;background:rgba(8,10,13,.9);user-select:none}
+  border:1px solid var(--line2);padding:5px 10px;background:rgba(7,10,16,.92);user-select:none}
 .rplay.open{display:flex}
-.rplay select{background:var(--panel);color:var(--text);border:1px solid var(--line);font:600 9px var(--mono);max-width:200px;padding:2px 4px}
-.rplay input[type=range]{width:190px;accent-color:var(--teal);height:2px}
+.rplay select{background:var(--bar);color:var(--fg);border:1px solid var(--line);font:600 9px var(--mono);max-width:210px;padding:2px 4px}
+.rplay input[type=range]{width:200px;accent-color:var(--live);height:2px}
 .rplay .rbtn{cursor:pointer;font-size:10px;color:var(--dim);border:1px solid var(--line);padding:1px 7px}
 .rplay .rbtn:hover{color:var(--white);border-color:var(--line2)}
-.rplay .rbtn.on{color:var(--teal);border-color:var(--teal)}
+.rplay .rbtn.on{color:var(--live);border-color:var(--live)}
 
-/* wallpaper mode: stage only */
+/* ---- mission log ---- */
+.log{border-top:1px solid var(--line);background:var(--bar);height:110px;display:flex;flex-direction:column}
+.log h2{font-size:8px;letter-spacing:2px;color:var(--faint);padding:7px 16px 4px;font-weight:600}
+.log .rows{flex:1;overflow:hidden;padding:0 16px 8px;font-size:10.5px;line-height:1.75;font-variant-numeric:tabular-nums}
+.log .r{white-space:nowrap;color:var(--dim)}
+.log .r:last-child{color:var(--white)}
+.log .t{color:var(--live);margin-right:10px}
+.log .vb{font-weight:700;margin-right:8px}
+.vb.read{color:var(--teal)} .vb.build{color:var(--violet)} .vb.qa{color:var(--pink)} .vb.check{color:var(--lime)}
+
+/* ---- wallpaper mode: stage only ---- */
 body.wp .app{grid-template-rows:minmax(0,1fr)}
-body.wp header,body.wp .feedwrap,body.wp .status,body.wp .hint,body.wp #rplay,body.wp #haloInsp{display:none!important}
+body.wp .top,body.wp .main .phases,body.wp .log,body.wp .status,body.wp .symph,body.wp #rplay,body.wp #haloInsp,body.wp .corner{display:none!important}
+body.wp .main{grid-template-columns:minmax(0,1fr)}
 </style>
 </head>
 <body>
 <div class="app">
-  <header>
-    <div class="brand"><h1>HELIOS</h1><p>AGENT RUNTIME THERMOGRAPHY · LIVE TELEMETRY</p></div>
-    <div class="kpi"><div class="k">TOOL CALLS</div><div class="v" id="k0">0</div><div class="seg"><i></i></div></div>
-    <div class="kpi"><div class="k">TOKENS</div><div class="v pink" id="k1">0</div><div class="seg"><i></i></div></div>
-    <div class="kpi"><div class="k">COST</div><div class="v" id="k2">$0.00</div><div class="seg"><i></i></div></div>
-    <div class="kpi"><div class="k">WORKERS</div><div class="v" id="k3">0</div><div class="seg"><i></i></div></div>
-    <div class="kpi"><div class="k">ERRORS</div><div class="v" id="k4">0</div><div class="seg"><i></i></div></div>
-  </header>
-
-  <div class="stage" id="stageWrap">
-    <canvas id="stage"></canvas>
-    <div class="symph" id="symph">
-      <span class="sbtn" id="symphBtn" title="adaptive score on/off (M)"><i class="eq"><b></b><b></b><b></b></i><em id="symphTxt" style="font-style:normal">SCORE OFF</em></span>
-      <input type="range" id="symphVol" min="0" max="100" step="1" value="55" title="音量">
+  <div class="top">
+    <div class="brand"><h1>HELIOS</h1><p>MISSION CONTROL</p></div>
+    <div class="clock"><div><small>T+ ELAPSED</small><span id="tplus">00:00:00</span></div></div>
+    <div class="kpis">
+      <div class="kpi"><div class="k">TOOL CALLS</div><div class="v" id="k0">0</div></div>
+      <div class="kpi"><div class="k">TOKENS</div><div class="v hot" id="k1">0</div></div>
+      <div class="kpi"><div class="k">COST</div><div class="v" id="k2">$0.00</div></div>
+      <div class="kpi"><div class="k">WORKERS</div><div class="v" id="k3">0</div></div>
+      <div class="kpi"><div class="k">ERRORS</div><div class="v" id="k4">0</div></div>
     </div>
-    <div class="status"><div class="big" id="stBig">BOOT</div><div class="sm">tool calls · local event stream · zero context injection</div></div>
-    <div class="hint">R REPLAY · CLICK A NODE · DBL-CLICK FULLSCREEN</div>
-    <div class="rplay" id="rplay">
-      <select id="rpSess"></select>
-      <input type="range" id="rpPos" min="0" max="100" value="0">
-      <span class="rbtn" id="rpPlay" title="play from slider position">▶</span>
-      <span class="rbtn" id="rpSpd" data-v="4" title="replay speed">4x</span>
-      <span class="rbtn on" id="rpLive" title="back to live feed">● LIVE</span>
+    <div class="live"><div class="dot"><i></i><span id="lv">BOOT</span></div></div>
+  </div>
+
+  <div class="main">
+    <nav class="phases">
+      <h2>FLIGHT PHASES</h2>
+      <div class="phase" data-p="PLAN"><b>PLAN</b><span class="n" id="nPLAN">0</span></div>
+      <div class="phase" data-p="IMPLEMENT"><b>IMPLEMENT</b><span class="n" id="nIMPLEMENT">0</span></div>
+      <div class="phase" data-p="TEST"><b>TEST</b><span class="n" id="nTEST">0</span></div>
+      <div class="phase" data-p="DEBUG"><b>DEBUG</b><span class="n" id="nDEBUG">0</span></div>
+      <div class="phase" data-p="VERIFY"><b>VERIFY</b><span class="n" id="nVERIFY">0</span></div>
+      <div class="foot">THERMAL LOAD<b id="heatn">—</b></div>
+    </nav>
+
+    <div class="stage" id="stageWrap">
+      <canvas id="stage"></canvas>
+      <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+      <div class="symph" id="symph">
+        <span class="sbtn" id="symphBtn" title="adaptive score on/off (M)"><i class="eq"><b></b><b></b><b></b></i><em id="symphTxt" style="font-style:normal">SCORE · TAP</em></span>
+        <input type="range" id="symphVol" min="0" max="100" step="1" value="55" title="音量">
+      </div>
+      <div class="status"><div class="big" id="stBig">BOOT</div><div class="sm">heat —% · burst —% · — nodes · local event stream</div></div>
+      <div class="rplay" id="rplay">
+        <select id="rpSess"></select>
+        <input type="range" id="rpPos" min="0" max="100" value="0">
+        <span class="rbtn" id="rpPlay" title="play from slider position">▶</span>
+        <span class="rbtn" id="rpSpd" data-v="4" title="replay speed">4x</span>
+        <span class="rbtn on" id="rpLive" title="back to live feed">● LIVE</span>
+      </div>
     </div>
   </div>
 
-  <div class="feedwrap"><h3>CALL FEED</h3><div class="feed" id="feed"></div></div>
+  <div class="log">
+    <h2>EVENT LOG · T+ MISSION TIME · R FOR REPLAY</h2>
+    <div class="rows" id="feed"></div>
+  </div>
 </div>
 
 <script>
@@ -179,7 +221,7 @@ const HALO = {
           if (h) { h.snippet = String(ev.snippet).slice(0, 220); h.ok = !ev.error; }
         }
       }
-      else if (ev.type === 'phase') { this.stats.phase = ev.phase; this.feed.push({ v: 'check', txt: `── phase: ${ev.phase.toLowerCase()} ──` }); }
+      else if (ev.type === 'phase') { this.stats.phase = ev.phase; this.feed.push({ v: 'check', txt: `── entering ${ev.phase.toLowerCase()} ──` }); }
       else if (ev.type === 'hello') { this.connected = true; if (ev.phase) this.stats.phase = ev.phase; }
       else if (ev.type === 'replay_start') { this.replaying = true; this.played = 0; this.connected = true; const r = document.getElementById('rpPos'); if (r) r.max = Math.max(1, ev.total - ev.from); const b = document.getElementById('rpPlay'); if (b) b.textContent = '⏸'; }
       else if (ev.type === 'replay_done') { this.replaying = false; const b = document.getElementById('rpPlay'); if (b) b.textContent = '↺'; }
@@ -643,31 +685,47 @@ document.addEventListener('dblclick', () => {
 });
 
 /* ---- KPI + feed ---- */
-const segs = document.querySelectorAll('.kpi .seg i');
+const phaseCalls = { PLAN: 0, IMPLEMENT: 0, TEST: 0, DEBUG: 0, VERIFY: 0 };
 function kpiTick() {
   const st = HALO.stats, g = id => document.getElementById(id);
-  segs.forEach(s => s.style.width = (30 + rnd() * 60) + '%');
   g('k0').textContent = st.calls;
   g('k1').textContent = st.tokens >= 100000 ? (st.tokens / 1000).toFixed(0) + 'k' : st.tokens >= 1000 ? (st.tokens / 1000).toFixed(1) + 'k' : st.tokens;
   g('k2').textContent = '$' + st.cost.toFixed(2);
   g('k3').textContent = st.workers;
   g('k4').textContent = st.errors;
   g('stBig').textContent = `${st.phase} · ${st.calls} CALLS · ${HALO.connected ? (HALO.replaying ? 'REPLAY' : 'LIVE FEED') : 'OFFLINE'}`;
+  g('lv').textContent = HALO.connected ? (HALO.replaying ? 'REPLAY' : 'LIVE') : 'OFFLINE';
+  g('heatn').textContent = Math.round(ENGINE.heat * 100) + '%';
+  if (phaseCalls[st.phase] != null) {
+    phaseCalls[st.phase] = st.calls;
+    document.querySelectorAll('.phase').forEach(el => {
+      el.classList.toggle('on', el.dataset.p === st.phase);
+      el.querySelector('.n').textContent = phaseCalls[el.dataset.p];
+    });
+  }
   const sm = document.querySelector('.status .sm');
   if (sm) sm.textContent = `heat ${String(Math.round(ENGINE.heat * 100)).padStart(2, '0')}% · burst ${String(Math.round(Math.min(1, ENGINE.burst) * 100)).padStart(2, '0')}% · ${ENGINE.chips.length} nodes · local event stream`;
 }
 setInterval(kpiTick, 1200);
+
+// mission clock T+
+const T0 = Date.now();
+setInterval(() => {
+  document.getElementById('tplus').textContent = new Date(Date.now() - T0 - 8 * 36e5).toTimeString().slice(0, 8);
+}, 500);
 
 const feedEl = document.getElementById('feed');
 function feedPush() {
   const r = HALO.feed.length ? HALO.feed.shift() : null;
   if (!r) return;
   const d = document.createElement('div');
-  d.innerHTML = `<span class="vb ${r.v}">${r.v}</span>${r.txt}`;
+  d.className = 'r';
+  const tstamp = new Date(Date.now() - T0 - 8 * 36e5).toTimeString().slice(0, 8);
+  d.innerHTML = `<span class="t">T+${tstamp}</span><span class="vb ${r.v}">${r.v.toUpperCase()}</span>${r.txt}`;
   feedEl.appendChild(d);
-  while (feedEl.children.length > 10) feedEl.removeChild(feedEl.firstChild);
+  while (feedEl.children.length > 6) feedEl.removeChild(feedEl.firstChild);
 }
-setInterval(feedPush, 650);
+setInterval(feedPush, 700);
 
 /* ---- SSE connect / replay / wallpaper ---- */
 function haloConnect() {

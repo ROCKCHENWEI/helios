@@ -1,0 +1,131 @@
+<!doctype html>
+<!-- HELIOS · 方向 A「MISSION CONTROL 任务控制中心」
+     题材：发射控制台。工程级暗色、任务时钟、相位轨、T+ 事件流。
+     签名交互：底部 T+ 时间戳任务日志。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HELIOS · 方向 A — Mission Control</title>
+<style>
+:root{
+  --bg:#04060a; --bar:#070a10; --line:#1b2330; --line2:#2c3646;
+  --fg:#dbe3ec; --dim:#7d8896; --faint:#4a5361; --live:#ffb454;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mono);overflow:hidden}
+.app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh}
+
+/* 顶部指挥条 */
+.top{display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--bar)}
+.top .brand{padding:10px 18px;border-right:1px solid var(--line)}
+.top .brand h1{font-size:15px;letter-spacing:3px;font-weight:800}
+.top .brand p{font-size:8.5px;letter-spacing:2px;color:var(--dim);margin-top:2px}
+.clock{display:flex;align-items:center;padding:0 22px;border-right:1px solid var(--line);font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
+.clock small{font-size:9px;color:var(--dim);display:block;letter-spacing:1.5px;font-weight:400}
+.kpis{flex:1;display:grid;grid-template-columns:repeat(5,1fr);align-items:center}
+.kpi{padding:6px 14px;border-right:1px solid var(--line)}
+.kpi .k{font-size:8px;letter-spacing:1.6px;color:var(--dim)}
+.kpi .v{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;color:#fff}
+.kpi .v.hot{color:var(--live)}
+.live{display:flex;flex-direction:column;justify-content:center;padding:0 18px;gap:3px}
+.live .dot{display:flex;align-items:center;gap:6px;font-size:9px;letter-spacing:2px;color:var(--live)}
+.live .dot i{width:7px;height:7px;border-radius:50%;background:var(--live);animation:blink 1.6s steps(1) infinite}
+@keyframes blink{50%{opacity:.25}}
+
+/* 主体：左相位轨 + 画布 */
+.main{display:grid;grid-template-columns:190px minmax(0,1fr);min-height:0}
+.phases{border-right:1px solid var(--line);background:var(--bar);padding:14px 0;display:flex;flex-direction:column}
+.phases h2{font-size:8px;letter-spacing:2px;color:var(--faint);padding:0 16px 10px}
+.phase{padding:9px 16px;border-left:2px solid transparent;color:var(--dim);font-size:11px;display:flex;justify-content:space-between}
+.phase b{font-weight:700;letter-spacing:1px}
+.phase .n{font-variant-numeric:tabular-nums;color:var(--faint)}
+.phase.on{border-left-color:var(--live);color:#fff;background:linear-gradient(90deg,rgba(255,180,84,.07),transparent)}
+.stage{position:relative;min-height:0}
+.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.corner{position:absolute;width:14px;height:14px;border:1px solid var(--line2);z-index:2}
+.c1{top:8px;left:8px;border-right:0;border-bottom:0}.c2{top:8px;right:8px;border-left:0;border-bottom:0}
+.c3{bottom:8px;left:8px;border-right:0;border-top:0}.c4{bottom:8px;right:8px;border-left:0;border-top:0}
+
+/* 底部任务日志 */
+.log{border-top:1px solid var(--line);background:var(--bar);height:118px;display:flex;flex-direction:column}
+.log h2{font-size:8px;letter-spacing:2px;color:var(--faint);padding:8px 16px 4px}
+.log .rows{flex:1;overflow:hidden;padding:0 16px 8px;font-size:10.5px;line-height:1.75;font-variant-numeric:tabular-nums}
+.log .r{white-space:nowrap;color:var(--dim)}
+.log .r:last-child{color:#fff}
+.log .t{color:var(--live);margin-right:10px}
+.log .vb{font-weight:700;margin-right:8px}
+.vb.read{color:#8fd8c6}.vb.build{color:#b7a8ec}.vb.qa{color:#ecb0cd}.vb.check{color:#c3d08c}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="brand"><h1>HELIOS</h1><p>MISSION CONTROL</p></div>
+    <div class="clock"><div><small>T+ ELAPSED</small><span id="tplus">00:00:00</span></div></div>
+    <div class="kpis">
+      <div class="kpi"><div class="k">TOOL CALLS</div><div class="v" id="k0">—</div></div>
+      <div class="kpi"><div class="k">TOKENS</div><div class="v hot" id="k1">—</div></div>
+      <div class="kpi"><div class="k">COST</div><div class="v" id="k2">—</div></div>
+      <div class="kpi"><div class="k">WORKERS</div><div class="v" id="k3">—</div></div>
+      <div class="kpi"><div class="k">ERRORS</div><div class="v" id="k4">—</div></div>
+    </div>
+    <div class="live"><div class="dot"><i></i><span id="lv">LIVE</span></div></div>
+  </div>
+  <div class="main">
+    <nav class="phases">
+      <h2>FLIGHT PHASES</h2>
+      <div class="phase" data-p="PLAN"><b>PLAN</b><span class="n" id="nPLAN">0</span></div>
+      <div class="phase" data-p="IMPLEMENT"><b>IMPLEMENT</b><span class="n" id="nIMPLEMENT">0</span></div>
+      <div class="phase" data-p="TEST"><b>TEST</b><span class="n" id="nTEST">0</span></div>
+      <div class="phase" data-p="DEBUG"><b>DEBUG</b><span class="n" id="nDEBUG">0</span></div>
+      <div class="phase" data-p="VERIFY"><b>VERIFY</b><span class="n" id="nVERIFY">0</span></div>
+      <h2 style="margin-top:auto">HEAT <span id="heatn" style="color:var(--live)">—</span></h2>
+    </nav>
+    <div class="stage">
+      <iframe id="eng" src="/?src=mock&wallpaper=1"></iframe>
+      <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+    </div>
+  </div>
+  <div class="log">
+    <h2>EVENT LOG · T+ MISSION TIME</h2>
+    <div class="rows" id="rows"></div>
+  </div>
+</div>
+<script>
+const t0 = Date.now();
+setInterval(() => {
+  document.getElementById('tplus').textContent = new Date(Date.now() - t0 - 8 * 36e5).toTimeString().slice(0, 8);
+}, 500);
+const phaseN = { PLAN: 0, IMPLEMENT: 0, TEST: 0, DEBUG: 0, VERIFY: 0 };
+function tick() {
+  try {
+    const w = document.getElementById('eng').contentWindow;
+    const st = w.HALO.stats;
+    document.getElementById('k0').textContent = st.calls;
+    document.getElementById('k1').textContent = st.tokens >= 1000 ? (st.tokens / 1000).toFixed(1) + 'k' : st.tokens;
+    document.getElementById('k2').textContent = '$' + st.cost.toFixed(2);
+    document.getElementById('k3').textContent = st.workers;
+    document.getElementById('k4').textContent = st.errors;
+    document.getElementById('lv').textContent = w.HALO.replaying ? 'REPLAY' : 'LIVE';
+    document.getElementById('heatn').textContent = Math.round(w.ENGINE.heat * 100) + '%';
+    if (phaseN[st.phase] != null) { phaseN[st.phase] = w.HALO.stats.calls; for (const p in phaseN) { const el = document.getElementById('n' + p); if (el) el.textContent = phaseN[p]; document.querySelector(`.phase[data-p="${p}"]`).classList.toggle('on', p === st.phase); } }
+    const feed = w.HALO.feed;
+    if (feed.length) {
+      const rows = document.getElementById('rows');
+      for (let i = 0; i < 3 && feed.length; i++) {
+        const f = feed.shift();
+        const r = document.createElement('div');
+        r.className = 'r';
+        r.innerHTML = `<span class="t">T+${new Date(Date.now() - t0 - 8 * 36e5).toTimeString().slice(0, 8)}</span><span class="vb ${f.v}">${f.v.toUpperCase()}</span>${f.txt}`;
+        rows.appendChild(r);
+        while (rows.children.length > 5) rows.removeChild(rows.firstChild);
+      }
+    }
+  } catch (e) {}
+}
+setInterval(tick, 900);
+</script>
+</body>
+</html>

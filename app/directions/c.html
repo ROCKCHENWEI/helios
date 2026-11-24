@@ -1,0 +1,158 @@
+<!doctype html>
+<!-- HELIOS · 方向 C「STAGE CONSOLE 剧场调音台」
+     题材：演出现场调音台/DAW。配乐是灵魂：走带条、VU 热度表、歌词式事件行。
+     签名交互：HEAT/BURST 双通道 VU 表带峰值保持。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HELIOS · 方向 C — Stage Console</title>
+<style>
+:root{
+  --bg:#0b0908; --bar:#141011; --line:#2a2320; --line2:#3d332c;
+  --fg:#efe6d6; --dim:#9a8c7a; --amber:#f0b264; --amber2:#ffd9a0;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mono);overflow:hidden}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh}
+
+/* 顶栏 */
+.top{display:flex;align-items:center;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--bar)}
+.mark{display:flex;align-items:baseline;gap:10px}
+.mark h1{font-size:17px;font-weight:800;letter-spacing:4px;color:var(--amber2)}
+.mark span{font-size:8.5px;letter-spacing:2.5px;color:var(--dim)}
+.top .kpis{margin-left:auto;display:flex;gap:28px;font-variant-numeric:tabular-nums}
+.top .kp{font-size:8px;letter-spacing:1.5px;color:var(--dim)}
+.top .kv{font-size:15px;font-weight:700;color:var(--fg)}
+.top .kv.am{color:var(--amber)}
+.score{margin-left:26px;display:flex;align-items:center;gap:8px;border:1px solid var(--line2);padding:5px 12px;cursor:pointer}
+.score:hover{border-color:var(--amber)}
+.score .eq{display:inline-flex;align-items:flex-end;gap:2px;height:10px}
+.score .eq b{width:2.5px;background:var(--amber);height:3px}
+.score.on .eq b{animation:vu .8s ease-in-out infinite}
+.score.on .eq b:nth-child(2){animation-delay:.2s}.score.on .eq b:nth-child(3){animation-delay:.4s}
+@keyframes vu{50%{height:10px}}
+.score em{font-style:normal;font-size:9px;letter-spacing:1.5px}
+
+/* 画布 */
+.stage{position:relative;min-height:0}
+.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+
+/* VU 表（右上悬浮） */
+.vubox{position:absolute;top:16px;right:18px;z-index:3;background:rgba(11,9,8,.82);border:1px solid var(--line2);padding:10px 12px;display:flex;gap:14px}
+.vu{display:flex;flex-direction:column;align-items:center;gap:4px}
+.vu .lbl{font-size:8px;letter-spacing:2px;color:var(--dim)}
+.vu .stack{display:flex;gap:3px;height:64px;align-items:flex-end}
+.vu .seg{width:7px;background:#221c18;border-radius:1px;position:relative}
+.vu .seg i{position:absolute;left:0;right:0;bottom:0;background:var(--amber);transition:height .09s linear}
+.vu .seg.hot i{background:#e06040}
+.vu .peak{position:absolute;left:0;right:0;height:2px;background:#fff;opacity:.8;transition:top .5s ease}
+
+/* 歌词行 */
+.lyric{position:absolute;left:0;right:0;bottom:14px;text-align:center;z-index:3;pointer-events:none}
+.lyric .l{font-size:11px;letter-spacing:1px;color:var(--fg);text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.lyric .l.dim{color:var(--dim);font-size:9.5px}
+
+/* 走带条 */
+.transport{display:flex;align-items:center;gap:16px;padding:12px 22px;border-top:1px solid var(--line);background:var(--bar)}
+.tbtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;color:var(--fg)}
+.tbtn.main{border-color:var(--amber);color:var(--amber)}
+.tbtn:hover{border-color:var(--amber2);color:var(--amber2)}
+.wave{flex:1;height:44px;display:flex;align-items:flex-end;gap:2px;overflow:hidden}
+.wave i{flex:1;background:linear-gradient(180deg,var(--amber),#5a4028);min-height:2px;opacity:.55}
+.wave i.now{opacity:1;background:var(--amber2)}
+.tmeter{font-variant-numeric:tabular-nums;font-size:11px;color:var(--dim)}
+.tmeter b{color:var(--fg)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="mark"><h1>HELIOS</h1><span>LIVE SET · AGENT TELEMETRY</span></div>
+    <div class="kpis">
+      <div><div class="kp">CALLS</div><div class="kv" id="k0">—</div></div>
+      <div><div class="kp">TOKENS</div><div class="kv am" id="k1">—</div></div>
+      <div><div class="kp">COST</div><div class="kv" id="k2">—</div></div>
+      <div><div class="kp">WORKERS</div><div class="kv" id="k3">—</div></div>
+      <div><div class="kp">ERRORS</div><div class="kv" id="k4">—</div></div>
+    </div>
+    <div class="score on" id="score"><span class="eq"><b></b><b></b><b></b></span><em>SCORE ON</em></div>
+  </div>
+  <div class="stage">
+    <iframe id="eng" src="/?src=mock&wallpaper=1"></iframe>
+    <div class="vubox">
+      <div class="vu"><span class="lbl">HEAT</span><div class="stack" id="vuH"></div></div>
+      <div class="vu"><span class="lbl">BURST</span><div class="stack" id="vuB"></div></div>
+    </div>
+    <div class="lyric"><div class="l dim" id="ly0"></div><div class="l" id="ly1"></div></div>
+  </div>
+  <div class="transport">
+    <span class="tbtn main" title="play/pause">▶</span>
+    <span class="tbtn" title="back to live">●</span>
+    <div class="wave" id="wave"></div>
+    <div class="tmeter"><b id="tm">00:00</b> · <span id="ph">BOOT</span></div>
+  </div>
+</div>
+<script>
+// VU 初始化
+for (const id of ['vuH', 'vuB']) {
+  const box = document.getElementById(id);
+  for (let i = 0; i < 10; i++) {
+    const seg = document.createElement('div');
+    seg.className = 'seg' + (i >= 6 ? ' hot' : '');
+    seg.innerHTML = '<i style="height:0%"></i><span class="peak" style="bottom:0%"></span>';
+    box.appendChild(seg);
+  }
+}
+// 波形条
+const wave = document.getElementById('wave');
+for (let i = 0; i < 90; i++) wave.appendChild(document.createElement('i'));
+const t0 = Date.now();
+function setVU(id, v) {
+  const segs = document.getElementById(id).children;
+  const lit = Math.round(v * segs.length);
+  for (let i = 0; i < segs.length; i++) {
+    const el = segs[i].firstChild;
+    el.style.height = (i < lit ? 70 + Math.random() * 30 : 0) + '%';
+    const pk = segs[i].lastChild;
+    if (i < lit) pk.style.bottom = el.style.height;   // crude peak hold
+  }
+}
+function tick() {
+  try {
+    const w = document.getElementById('eng').contentWindow;
+    const st = w.HALO.stats;
+    document.getElementById('k0').textContent = st.calls;
+    document.getElementById('k1').textContent = st.tokens >= 1000 ? (st.tokens / 1000).toFixed(1) + 'k' : st.tokens;
+    document.getElementById('k2').textContent = '$' + st.cost.toFixed(2);
+    document.getElementById('k3').textContent = st.workers;
+    document.getElementById('k4').textContent = st.errors;
+    document.getElementById('ph').textContent = st.phase;
+    document.getElementById('tm').textContent = new Date(Date.now() - t0 - 8 * 36e5).toTimeString().slice(3, 8);
+    setVU('vuH', w.ENGINE.heat);
+    setVU('vuB', Math.min(1, w.ENGINE.burst));
+    // 波形：历史调用时长
+    const bars = wave.children, hist = w.HALO.history;
+    for (let i = 0; i < bars.length; i++) {
+      const h = hist[hist.length - bars.length + i];
+      bars[i].style.height = h ? Math.min(100, 14 + Math.log10(1 + h.dur || 1) * 26) + '%' : '6%';
+      bars[i].classList.toggle('now', i >= bars.length - 3);
+    }
+    const feed = w.HALO.feed;
+    for (let i = 0; i < 2 && feed.length; i++) {
+      const f = feed.shift();
+      document.getElementById('ly0').textContent = document.getElementById('ly1').textContent;
+      document.getElementById('ly1').textContent = `${f.v.toUpperCase()} · ${f.txt}`;
+    }
+  } catch (e) {}
+}
+setInterval(tick, 700);
+document.getElementById('score').onclick = e => {
+  const el = e.currentTarget;
+  el.classList.toggle('on');
+  el.querySelector('em').textContent = el.classList.contains('on') ? 'SCORE ON' : 'SCORE OFF';
+};
+</script>
+</body>
+</html>

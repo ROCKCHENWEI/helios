@@ -1,0 +1,125 @@
+<!doctype html>
+<!-- HELIOS · 方向 B「TECHNICAL DATASHEET 仪器说明书」
+     题材：精密仪器的技术图纸与规格页。暖纸底、细线、编号标注、衬线+等宽混排。
+     签名交互：指向光晕各部件的引线标注（像图纸 fig.1）。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HELIOS · 方向 B — Technical Datasheet</title>
+<style>
+:root{
+  --paper:#f2efe7; --ink:#20242b; --rule:#c9c3b4; --rule2:#a8a190;
+  --dim:#6f6a5e; --serif:Georgia,"Songti SC","Noto Serif SC",serif;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--paper);color:var(--ink);font-family:var(--mono);overflow:hidden}
+.page{height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:22px 34px;gap:14px;
+  background:
+    radial-gradient(1200px 600px at 70% -10%, rgba(32,36,43,.045), transparent 60%),
+    var(--paper)}
+/* 文档头 */
+.doc{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:10px}
+.doc .t h1{font-family:var(--serif);font-size:26px;letter-spacing:.5px;font-weight:700}
+.doc .t p{font-size:9px;letter-spacing:2.5px;color:var(--dim);margin-top:4px;text-transform:uppercase}
+.doc .meta{display:flex;gap:26px;font-size:9px;color:var(--dim);text-align:right}
+.doc .meta b{display:block;font-size:11px;color:var(--ink);font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+/* 图版区 */
+.fig{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:26px;min-height:0;position:relative}
+.plate{position:relative;border:1px solid var(--rule2);background:#0a0d12;min-height:0}
+.plate iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.plate .reg{position:absolute;width:10px;height:10px;border:1px solid var(--rule2);background:var(--paper)}
+.r1{top:-5px;left:-5px;border-right:0;border-bottom:0}.r2{top:-5px;right:-5px;border-left:0;border-bottom:0}
+.r3{bottom:-5px;left:-5px;border-right:0;border-top:0}.r4{bottom:-5px;right:-5px;border-left:0;border-top:0}
+.figcap{position:absolute;left:0;bottom:-22px;font-size:9px;color:var(--dim);letter-spacing:1px}
+/* 引线标注 */
+.callout{position:absolute;font-size:9px;color:var(--ink);z-index:3;line-height:1.4}
+.callout .no{font-family:var(--serif);font-style:italic;font-size:12px;margin-right:5px}
+.callout .ln{display:block;border-top:1px solid var(--ink);width:52px;margin-top:3px;transform-origin:left center}
+.co1{top:16%;left:10px}.co1 .ln{transform:rotate(24deg)}
+.co2{top:46%;right:12px;text-align:right}.co2 .ln{margin-left:auto;transform:rotate(-155deg)}
+.co3{bottom:14%;left:12px}.co3 .ln{transform:rotate(-18deg)}
+/* 右侧数据表 */
+.sheet{display:flex;flex-direction:column;font-size:10px}
+.sheet h3{font-family:var(--serif);font-size:12px;font-weight:700;letter-spacing:.4px;border-bottom:1px solid var(--ink);padding-bottom:5px;margin-bottom:8px}
+.sheet .row{display:flex;justify-content:space-between;padding:5.5px 0;border-bottom:1px dotted var(--rule)}
+.sheet .row span{color:var(--dim);letter-spacing:1px}
+.sheet .row b{font-variant-numeric:tabular-nums;font-weight:600}
+.sheet .row b.hot{color:#b3541e}
+.sheet .note{margin-top:auto;font-size:9px;color:var(--dim);line-height:1.7;border-top:1px solid var(--rule);padding-top:8px}
+/* 底部刻度尺 = 回放 */
+.ruler{border-top:1px solid var(--ink);padding-top:10px;display:flex;align-items:center;gap:14px}
+.ruler .lbl{font-size:9px;letter-spacing:2px;color:var(--dim)}
+.tl{flex:1;position:relative;height:26px;cursor:pointer;
+  background:repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 10%);}
+.tl .fill{position:absolute;inset:0 auto 0 0;width:38%;background:linear-gradient(90deg,rgba(179,84,30,.25),rgba(179,84,30,.05));border-right:2px solid #b3541e}
+.tl .mk{position:absolute;top:0;bottom:0;width:1px;background:var(--rule2)}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="doc">
+    <div class="t">
+      <h1>HELIOS</h1>
+      <p>Agent Runtime Thermograph · Operating Instrument</p>
+    </div>
+    <div class="meta">
+      <div>DOC NO.<b>HL-2026-001</b></div>
+      <div>REV.<b>5</b></div>
+      <div>SHEET<b id="sheet">1 / 1</b></div>
+      <div>STATUS<b id="stat" style="color:#b3541e">● LIVE</b></div>
+    </div>
+  </header>
+
+  <div class="fig">
+    <div class="plate">
+      <iframe id="eng" src="/?src=mock&wallpaper=1"></iframe>
+      <span class="reg r1"></span><span class="reg r2"></span><span class="reg r3"></span><span class="reg r4"></span>
+      <div class="callout co1"><span class="no">01</span>CORE — phase core,<br>thermal load <b id="ch">—</b><span class="ln"></span></div>
+      <div class="callout co2"><span class="no">02</span>BEZEL — instrument ring,<br>beat pulses &amp; halo rays<span class="ln"></span></div>
+      <div class="callout co3"><span class="no">03</span>ORBIT NODES — one per<br>tool call, class by radius<span class="ln"></span></div>
+      <div class="figcap">FIG. 1 — HELIOS in operation. Cold (navy) indicates idle; hot (red) indicates dense execution.</div>
+    </div>
+    <aside class="sheet">
+      <h3>Measured Values</h3>
+      <div class="row"><span>TOOL CALLS</span><b id="k0">—</b></div>
+      <div class="row"><span>TOKENS</span><b class="hot" id="k1">—</b></div>
+      <div class="row"><span>COST</span><b id="k2">—</b></div>
+      <div class="row"><span>WORKERS</span><b id="k3">—</b></div>
+      <div class="row"><span>ERRORS</span><b id="k4">—</b></div>
+      <div class="row"><span>PHASE</span><b id="k5">—</b></div>
+      <div class="row"><span>THERMAL LOAD</span><b class="hot" id="k6">—</b></div>
+      <div class="note">All values are read from the local event stream. Nothing enters the agent's context; the instrument observes only.</div>
+    </aside>
+  </div>
+
+  <div class="ruler">
+    <span class="lbl">FIG. TIMELINE — REPLAY</span>
+    <div class="tl" id="tl"><div class="fill"></div></div>
+    <span class="lbl" id="tln">000 / 000</span>
+  </div>
+</div>
+<script>
+function tick() {
+  try {
+    const w = document.getElementById('eng').contentWindow;
+    const st = w.HALO.stats;
+    document.getElementById('k0').textContent = st.calls;
+    document.getElementById('k1').textContent = st.tokens >= 1000 ? (st.tokens / 1000).toFixed(1) + 'k' : st.tokens;
+    document.getElementById('k2').textContent = '$' + st.cost.toFixed(2);
+    document.getElementById('k3').textContent = st.workers;
+    document.getElementById('k4').textContent = st.errors;
+    document.getElementById('k5').textContent = st.phase;
+    document.getElementById('k6').textContent = Math.round(w.ENGINE.heat * 100) + '%';
+    document.getElementById('ch').textContent = Math.round(w.ENGINE.heat * 100) + '%';
+    document.getElementById('stat').textContent = w.HALO.replaying ? '◇ REPLAY' : '● LIVE';
+    const n = Math.max(1, w.HALO.history.length);
+    document.querySelector('#tl .fill').style.width = Math.min(100, w.HALO.stats.calls % 100) + '%';
+    document.getElementById('tln').textContent = String(w.HALO.history.length).padStart(3, '0') + ' / ' + String(n).padStart(3, '0');
+  } catch (e) {}
+}
+setInterval(tick, 900);
+</script>
+</body>
+</html>
