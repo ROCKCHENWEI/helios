@@ -1,49 +1,68 @@
-# agent-halo
+# HELIOS · Agent Runtime Thermography
 
-AI-agent 运行时可视化控制台 —— 把 haloflux 的节拍驱动光环接上真实 LLM agent 事件流。
-架构思想来自 CrommaCode：**hook 侧信道采集 → hive 文件协议 → 只读渲染**，零上下文注入。
+把 AI agent 的真实运行事件流渲染成一台**热度成像仪**：核心脉冲、轨道调用节点、halo 射线拖尾、worker 光束——所有色彩由运行强度确定性驱动（冷→热），永不随机变色。
 
-视觉层为 **agent-halo 原创引擎**（orbital console：核心脉冲 + 轨道调用节点 + 光束/涟漪 + worker 卫星 + token 弧），
-自 v5 (commit `feat: rewrite visual layer`) 起不再包含 HALOFLUX 代码与资产（含 BGM 音频），商用无许可障碍。
-早期基于 HALOFLUX（PolyForm Noncommercial 1.0.0）的版本完整归档在 `~/Documents/Coding/halo`（含全部 git 历史）。
+![HELIOS 主界面](screenshots/ui-polished.png)
 
-## 运行
+> 架构思想：**hook 侧信道采集 → 文件协议（hive / state.db）→ 只读渲染**，对 agent 上下文零注入。
+> 视觉层为原创 Canvas 引擎，不含任何第三方代码或音频资产。
+
+## 一键运行
 
 ```sh
-node server/server.js        # http://127.0.0.1:8488/  默认 mock 模式
+node server/server.js          # 零依赖，http://127.0.0.1:8488/
 ```
 
-- `http://127.0.0.1:8488/` — mock 模拟会话（PLAN → IMPLEMENT → TEST → DEBUG → VERIFY 循环）
-- `http://127.0.0.1:8488/?src=hive` — 真实 agent 会话（hive 目录，可加 `&session=<dir>` 只看单个）
-- `http://127.0.0.1:8488/grid.html` — 多会话并排视图（每个 hive 会话一格，点标签放大）
-- `?wallpaper=1` — 壁纸模式（隐藏全部 UI 只留光环）；`wallpaper/` 为 Wallpaper Engine 工程（需本地 server），Lively 直接填 `http://127.0.0.1:8488/?src=hive&wallpaper=1`
-- `C 键` 调参面板（56 项），`F` 全屏，`M` 音乐
+| 入口 | 说明 |
+|---|---|
+| `/` | mock 模拟会话（PLAN → IMPLEMENT → TEST → DEBUG → VERIFY 循环） |
+| `/?src=hive[&session=<dir>]` | 真实事件流：Claude Code hooks 或 Hermes 适配器写入 `~/.agent-halo/<session>/events.jsonl` |
+| `/grid.html` | 多会话并排 grid，点标签放大 |
+| `/?wallpaper=1` | 壁纸模式（只留光环）；`wallpaper/` 为 Wallpaper Engine 工程 |
+| `/api/events?src=…` | SSE 事件流 · `/api/replay?session=&from=&speed=` 回放 · `/api/sessions` 会话列表 |
 
-## 接入真实 agent（Claude Code）
+按键：`R` 回放条（1–16×，可跳转）· `M` 生成式电子交响配乐（纯 WebAudio，无采样）· `Esc` 关闭检查器 · 点击任意节点打开调用检查器（参数 / diff 片段 / 结果 / 错误）。
 
-把 `hooks/claude-settings.json` 的 hooks 字段并入 `~/.claude/settings.json`
-（命令里的路径按需改成绝对路径）。钩子每次工具调用向
-`~/.agent-halo/<session_id>/events.jsonl` 追加一行 JSON，服务端 tail 后经 SSE 推给前端。
-连接晚的客户端自动回放最近 40 条。
-
-## 映射
+## 语义映射
 
 | 视觉元素 | 语义 |
 |---|---|
-| 每次节拍 | 一次工具调用（无调用时环境时钟维持呼吸感） |
-| 环带卡片 | 真实调用：工具名 / 文件路径 / 耗时条，按工具着色 |
-| KPI 表头 | TOOL CALLS / TOKENS / COST / WORKERS / ERRORS |
-| 状态栏 | 会话阶段 + 调用数 + 连接状态 |
-| FEED 面板 | 最近调用流水 |
-| 光束 / 彗星 | 调用密度与突发（继承 haloflux 节奏机制） |
+| 核心颜色 + 背景辉光 | **热度** `ENGINE.heat`（调用率 EMA，慢热慢冷）→ 6 档热成像色标 navy→teal→green→amber→orange→red |
+| 射线密度 / 彗星 / 运镜踢动 | **爆发度** `ENGINE.burst`（短窗密度，快攻快衰） |
+| 轨道节点 | 真实调用：工具名 / 文件路径 / 耗时条，按工具着色，发射拖尾沿来路渐隐 |
+| 粉色光束 | 子 agent / worker 调用 |
+| 环带刻度 bezel | 每拍踢动的仪表环 |
+| 顶栏强调色 | 当前会话相位（PLAN 青 → IMPLEMENT 紫 → TEST 粉 → DEBUG 红 → VERIFY 绿） |
+| 左侧相位轨 | 五阶段调用计数 · 底部 T+ 日志 · KPI：TOOL CALLS / TOKENS / COST / WORKERS / ERRORS |
 
-事件协议见 `docs/EVENTS.md`。
+状态覆盖：BOOT · STANDBY（等待首个信号）· LIVE · REPLAY · WALLPAPER · OFFLINE。
+
+## 接入真实 agent
+
+**Claude Code**：把 `hooks/claude-settings.json` 的 `hooks` 字段并入 `~/.claude/settings.json`（路径改为本机绝对路径）。
+
+**Hermes Agent**：
+
+```sh
+node scripts/hermes-adapter.mjs            # 跟随最新会话，--backfill 可回填
+```
+
+事件 schema 见 [`docs/EVENTS.md`](docs/EVENTS.md)，设计依据（OpenDesign：中性 80% + 唯一强调热轴 + 错误红 / worker 粉）见 [`docs/DESIGN.md`](docs/DESIGN.md)。
 
 ## 布局
 
 ```
-server/server.js   零依赖 Node：静态服务 + SSE + mock 发生器 + hive tailer
-app/index.html     haloflux lab.html 改造版（HALO AGENT BRIDGE 段为新增）
-hooks/hook.mjs     Claude Code 钩子采集器
-docs/EVENTS.md     事件 schema
+server/server.js          零依赖 Node：静态服务 + SSE + mock 发生器 + hive tailer + replay
+app/index.html            HELIOS 主页面（引擎 + chrome + SYMPH 配乐 + 检查器 + 回放条）
+app/grid.html             多会话 grid
+app/directions/           chrome 方向稿（iframe 活引擎 + CSS 注入，a/b/c）
+scripts/hermes-adapter.mjs  Hermes state.db → hive 事件适配器
+hooks/hook.mjs            Claude Code 钩子采集器
+wallpaper/                Wallpaper Engine 工程
+docs/                     EVENTS.md 事件协议 · DESIGN.md 设计依据
+screenshots/              界面截图
 ```
+
+## 许可
+
+未声明开源许可证（保留所有权利）。早期基于 haloflux 的实验版本仅存于本地归档，不在本仓库当前代码中。
