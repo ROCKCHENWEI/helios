@@ -18,37 +18,39 @@
   --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mono);overflow:hidden}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mono);overflow:hidden;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh}
 .main{display:grid;grid-template-columns:178px minmax(0,1fr);min-height:0}
 
 /* ---- top command bar ---- */
 .top{display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--bar)}
 .top .brand{padding:9px 16px;border-right:1px solid var(--line)}
-.top .brand h1{font-size:15px;letter-spacing:3px;font-weight:800;color:var(--white)}
-.top .brand p{font-size:8px;letter-spacing:2px;color:var(--dim);margin-top:2px}
+.top .brand h1{font-size:15px;letter-spacing:5px;font-weight:800;color:var(--white)}
+.top .brand p{font-size:7.5px;letter-spacing:2.6px;color:var(--dim);margin-top:3px}
 .clock{display:flex;align-items:center;padding:0 20px;border-right:1px solid var(--line)}
-.clock small{font-size:8px;color:var(--dim);display:block;letter-spacing:1.5px}
-.clock span{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--white)}
+.clock small{font-size:7px;color:var(--dim);display:block;letter-spacing:2.2px}
+.clock span{font-size:16px;font-weight:600;letter-spacing:.5px;font-variant-numeric:tabular-nums;color:var(--white)}
 .kpis{flex:1;display:grid;grid-template-columns:repeat(5,1fr);align-items:center}
 .kpi{padding:5px 12px;border-right:1px solid var(--line)}
-.kpi .k{font-size:8px;letter-spacing:1.5px;color:var(--dim)}
-.kpi .v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--white)}
+.kpi .k{font-size:7.5px;letter-spacing:2.2px;color:var(--dim)}
+.kpi .v{font-size:16px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--white);letter-spacing:.3px}
 .kpi .v.hot{color:var(--live)}
 .live{display:flex;align-items:center;padding:0 16px;gap:8px}
-.live .dot{display:flex;align-items:center;gap:6px;font-size:9px;letter-spacing:2px;color:var(--live)}
+.live .dot{display:flex;align-items:center;gap:6px;font-size:8.5px;letter-spacing:2.6px;color:var(--live);font-weight:600}
 .live .dot i{width:7px;height:7px;border-radius:50%;background:var(--live);animation:blink 1.6s steps(1) infinite}
 @keyframes blink{50%{opacity:.25}}
 
 /* ---- left phase rail ---- */
 .phases{border-right:1px solid var(--line);background:var(--bar);padding:14px 0 12px;display:flex;flex-direction:column}
-.phases h2{font-size:8px;letter-spacing:2px;color:var(--faint);padding:0 14px 10px;font-weight:600}
-.phase{padding:8px 14px;border-left:2px solid transparent;color:var(--dim);font-size:11px;display:flex;justify-content:space-between}
-.phase b{font-weight:700;letter-spacing:1px}
+.phases h2{font-size:7.5px;letter-spacing:2.6px;color:var(--faint);padding:0 14px 10px;font-weight:600}
+.phase{padding:9px 14px;border-left:2px solid transparent;color:var(--dim);font-size:10.5px;display:flex;justify-content:space-between;transition:color .2s ease}
+.phase:hover{color:var(--fg)}
+.phase b{font-weight:600;letter-spacing:1.6px}
 .phase .n{font-variant-numeric:tabular-nums;color:var(--faint)}
 .phase.on{border-left-color:var(--live);color:var(--white);background:linear-gradient(90deg,rgba(255,180,84,.07),transparent)}
-.phases .foot{margin-top:auto;padding:0 14px;font-size:8px;letter-spacing:1.5px;color:var(--faint)}
-.phases .foot b{color:var(--live);font-size:12px;display:block;margin-top:2px;font-variant-numeric:tabular-nums}
+.phases .foot{margin-top:auto;padding:0 14px;font-size:7.5px;letter-spacing:2.2px;color:var(--faint)}
+.phases .foot b{color:var(--live);font-size:13px;font-weight:650;display:block;margin-top:3px;font-variant-numeric:tabular-nums;letter-spacing:.5px}
 
 /* ---- stage ---- */
 .stage{position:relative;min-height:0}
@@ -57,8 +59,8 @@ html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mon
 .c1{top:8px;left:8px;border-right:0;border-bottom:0}.c2{top:8px;right:8px;border-left:0;border-bottom:0}
 .c3{bottom:8px;left:8px;border-right:0;border-top:0}.c4{bottom:8px;right:8px;border-left:0;border-top:0}
 .status{position:absolute;left:16px;bottom:14px;pointer-events:none;z-index:2}
-.status .big{font-size:11px;font-weight:800;letter-spacing:1.5px;color:var(--white)}
-.status .sm{font-size:8.5px;color:var(--dim);margin-top:2px}
+.status .big{font-size:10.5px;font-weight:700;letter-spacing:2px;color:var(--white)}
+.status .sm{font-size:8px;letter-spacing:1.1px;color:var(--dim);margin-top:3px}
 
 /* ---- score toggle ---- */
 .symph{position:absolute;top:10px;right:14px;z-index:3;display:flex;align-items:center;gap:8px;
@@ -75,7 +77,8 @@ html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mon
 
 /* ---- inspector ---- */
 .insp{position:absolute;top:50px;right:14px;z-index:6;width:298px;max-height:calc(100% - 150px);overflow:auto;
-  background:rgba(7,10,16,.95);border:1px solid var(--line2);border-left:2px solid var(--live);padding:12px 14px}
+  background:rgba(7,10,16,.96);border:1px solid var(--line2);border-left:2px solid var(--live);padding:12px 14px;
+  box-shadow:0 12px 40px rgba(0,0,0,.55)}
 .insp .x{position:absolute;top:6px;right:8px;cursor:pointer;color:var(--dim);font-size:12px;padding:2px 6px}
 .insp .x:hover{color:var(--white)}
 .insp .ih{font-size:12px;font-weight:800;letter-spacing:1.5px;color:var(--white)}
@@ -98,12 +101,18 @@ html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--mon
 .rplay .rbtn{cursor:pointer;font-size:10px;color:var(--dim);border:1px solid var(--line);padding:1px 7px}
 .rplay .rbtn:hover{color:var(--white);border-color:var(--line2)}
 .rplay .rbtn.on{color:var(--live);border-color:var(--live)}
+.rbtn:focus-visible,.symph:focus-visible,.phase:focus-visible{outline:1px solid var(--live);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){
+  .live .dot i,.symph.on .eq b{animation:none}
+  *{transition-duration:.01ms!important}
+}
 
 /* ---- mission log ---- */
 .log{border-top:1px solid var(--line);background:var(--bar);height:110px;display:flex;flex-direction:column}
-.log h2{font-size:8px;letter-spacing:2px;color:var(--faint);padding:7px 16px 4px;font-weight:600}
-.log .rows{flex:1;overflow:hidden;padding:0 16px 8px;font-size:10.5px;line-height:1.75;font-variant-numeric:tabular-nums}
-.log .r{white-space:nowrap;color:var(--dim)}
+.log h2{font-size:7.5px;letter-spacing:2.6px;color:var(--faint);padding:8px 18px 5px;font-weight:600}
+.log .rows{flex:1;overflow:hidden;padding:0 18px 9px;font-size:10px;line-height:1.8;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.log .r{white-space:nowrap;color:var(--dim);transition:color .15s ease}
+.log .r:hover{color:var(--fg)}
 .log .r:last-child{color:var(--white)}
 .log .t{color:var(--live);margin-right:10px}
 .log .vb{font-weight:700;margin-right:8px}
@@ -705,6 +714,7 @@ document.addEventListener('dblclick', () => {
 
 /* ---- KPI + feed ---- */
 const phaseCalls = { PLAN: 0, IMPLEMENT: 0, TEST: 0, DEBUG: 0, VERIFY: 0 };
+const PHASE_CHROMA = { PLAN: '#8fd8c6', IMPLEMENT: '#b7a8ec', TEST: '#ecb0cd', DEBUG: '#e98aa0', VERIFY: '#c3d08c' };
 function kpiTick() {
   const st = HALO.stats, g = id => document.getElementById(id);
   g('k0').textContent = st.calls;
@@ -712,9 +722,12 @@ function kpiTick() {
   g('k2').textContent = '$' + st.cost.toFixed(2);
   g('k3').textContent = st.workers;
   g('k4').textContent = st.errors;
-  g('stBig').textContent = `${st.phase} · ${st.calls} CALLS · ${HALO.connected ? (HALO.replaying ? 'REPLAY' : 'LIVE FEED') : 'OFFLINE'}`;
-  g('lv').textContent = HALO.connected ? (HALO.replaying ? 'REPLAY' : 'LIVE') : 'OFFLINE';
+  g('stBig').textContent = st.calls === 0 && !HALO.replaying && HALO.connected
+    ? 'AWAITING FIRST SIGNAL'
+    : `${st.phase} · ${st.calls} CALLS · ${HALO.connected ? (HALO.replaying ? 'REPLAY' : 'LIVE FEED') : 'OFFLINE'}`;
+  g('lv').textContent = !HALO.connected ? 'OFFLINE' : HALO.replaying ? 'REPLAY' : st.calls ? 'LIVE' : 'STANDBY';
   g('heatn').textContent = Math.round(ENGINE.heat * 100) + '%';
+  if (PHASE_CHROMA[st.phase]) document.documentElement.style.setProperty('--live', PHASE_CHROMA[st.phase]);
   if (phaseCalls[st.phase] != null) {
     phaseCalls[st.phase] = st.calls;
     document.querySelectorAll('.phase').forEach(el => {
