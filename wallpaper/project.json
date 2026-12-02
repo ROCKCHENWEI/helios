@@ -1,8 +1,8 @@
 {
-	"title": "AGENT HALO",
+	"title": "HELIOS · Agent Runtime Thermography",
 	"file": "index.html",
 	"contentrating": "Everyone",
-	"description": "AGENT HALO — AI-agent runtime telemetry as a living halo. Requires the local agent-halo server on 127.0.0.1:8488 (github.com clone; visual layer based on HALOFLUX by Ryder191, noncommercial license).",
+	"description": "HELIOS — live AI-agent runtime thermography as a wallpaper. Requires the local HELIOS server on 127.0.0.1:8488 (github.com/ROCKCHENWEI/helios). Original engine, MIT licensed.",
 	"general": {
 		"properties": {
 			"serverurl": {

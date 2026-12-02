@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Claude Code → agent-halo collector.
+/* Claude Code → HELIOS collector (writes to the hive).
  * Wired via ~/.claude/settings.json hooks (PreToolUse / PostToolUse / Stop).
  * Reads the hook JSON on stdin, appends one event line to the hive:
  *   ~/.agent-halo/<session_id>/events.jsonl

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ~/Documents/Coding/agent-halo/hooks/hook.mjs"
+            "command": "node <repo>/hooks/hook.mjs"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ~/Documents/Coding/agent-halo/hooks/hook.mjs"
+            "command": "node <repo>/hooks/hook.mjs"
           }
         ]
       }
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ~/Documents/Coding/agent-halo/hooks/hook.mjs"
+            "command": "node <repo>/hooks/hook.mjs"
           }
         ]
       }
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ~/Documents/Coding/agent-halo/hooks/hook.mjs"
+            "command": "node <repo>/hooks/hook.mjs"
           }
         ]
       }

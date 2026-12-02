@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* agent-halo Hermes adapter — translates Hermes Agent sessions into the halo hive.
+/* HELIOS Hermes adapter — translates Hermes Agent sessions into the halo hive.
  *
  * Hermes stores every session in ~/.hermes/state.db (SQLite):
  *   sessions(id, source, model, title, cwd, started_at, ...)

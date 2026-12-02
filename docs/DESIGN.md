@@ -1,7 +1,7 @@
 # HELIOS 设计方案 v2
 
 依据 OpenDesign craft 规范（`open-design/craft/`：color.md、animation-discipline.md、
-anti-ai-slop.md、accessibility-baseline.md）对 agent-halo 控制台的色彩、动效、
+anti-ai-slop.md、accessibility-baseline.md）对 HELIOS 控制台的色彩、动效、
 状态与可访问性做的系统性设计。视觉引擎与配乐均为原创代码，无第三方资产。
 
 ## 1. 产品定位与命名

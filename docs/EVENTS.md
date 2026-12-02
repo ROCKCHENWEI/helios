@@ -1,4 +1,4 @@
-# agent-halo 事件协议 v0
+# HELIOS 事件协议 v0
 
 hive: `~/.agent-halo/<session>/events.jsonl` — CLI 钩子只追加写，服务端只读。
 前端经 SSE `GET /api/events?src=mock|hive` 接收，一次一条 JSON。

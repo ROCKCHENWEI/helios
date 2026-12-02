@@ -65,4 +65,6 @@ screenshots/              界面截图
 
 ## 许可
 
-未声明开源许可证（保留所有权利）。早期基于 haloflux 的实验版本仅存于本地归档，不在本仓库当前代码中。
+[MIT](LICENSE) © 2026 ROCKCHENWEI。
+
+视觉灵感来自 [haloflux](https://github.com/Ryder191/haloflux)（PolyForm Noncommercial）——本仓库代码与资产均为原创重写，不含其任何代码或音频；haloflux 时期的实验版本不在本历史中。
