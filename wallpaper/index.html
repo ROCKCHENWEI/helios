@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- agent-halo Wallpaper Engine loader: redirects to the local agent-halo server.
+     The visual itself is served by server/server.js (default 127.0.0.1:8488). -->
+<html>
+<head><meta charset="utf-8"><title>AGENT HALO loader</title>
+<style>html,body{margin:0;height:100%;background:#08090b}</style>
+</head>
+<body>
+<script>
+// wallpaper engine passes the configured URL via window.wallpaperPropertyListener defaults;
+// plain fallback: use the standard local server address.
+(function () {
+  var target = 'http://127.0.0.1:8488/?src=hive&wallpaper=1';
+  window.wallpaperPropertyListener = {
+    applyUserProperties: function (p) {
+      if (p.serverurl && p.serverurl.value) {
+        target = p.serverurl.value;
+        document.getElementById('f').src = target;
+      }
+    }
+  };
+  document.write('<iframe id="f" src="' + target + '" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+	"title": "AGENT HALO",
+	"file": "index.html",
+	"contentrating": "Everyone",
+	"description": "AGENT HALO — AI-agent runtime telemetry as a living halo. Requires the local agent-halo server on 127.0.0.1:8488 (github.com clone; visual layer based on HALOFLUX by Ryder191, noncommercial license).",
+	"general": {
+		"properties": {
+			"serverurl": {
+				"type": "textinput",
+				"order": 101,
+				"text": "Server URL",
+				"value": "http://127.0.0.1:8488/?src=hive&wallpaper=1"
+			}
+		}
+	}
+}
